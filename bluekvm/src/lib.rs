@@ -13,6 +13,7 @@ pub mod capture;
 pub mod config;
 pub mod gui;
 pub mod hid;
+pub mod i18n;
 pub mod jpeg;
 pub mod link;
 pub mod lock;

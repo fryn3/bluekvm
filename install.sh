@@ -15,7 +15,6 @@ if [ ${#missing[@]} -gt 0 ]; then
   echo "Install build dependencies with sudo apt install ${missing[*]}" >&2
   exit 1
 fi
-command -v cargo-packager >/dev/null || cargo install cargo-packager --locked
 
 bluekvm/packaging/deb.sh
 sudo apt install -y --reinstall "$(ls -t "$PWD"/target/packages/bluekvm_*_amd64.deb | head -1)"

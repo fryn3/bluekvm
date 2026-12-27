@@ -1,6 +1,7 @@
 //! Borderless Mac preview. Hover to show the device name, frame rate and window actions. Click the picture to
 //! resume control in the main window.
 
+use crate::i18n::tr;
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextWrapping};
@@ -67,7 +68,7 @@ pub fn show(ui: &mut Ui, screen: Rect, picture: Rect, state: &State) -> Shown {
     } else if shown_t > 0.0 {
         let mut bottom = ui.new_child(UiBuilder::new().id_salt("mini-click"));
         bottom.set_opacity(shown_t);
-        Pill::new("Click to restore and control").show_at(&mut bottom, at);
+        Pill::new(tr("Click to restore and control")).show_at(&mut bottom, at);
     }
     shown
 }
@@ -84,14 +85,14 @@ fn strip(ui: &mut Ui, rect: Rect, t: f32, state: &State) -> Shown {
     bar.set_opacity(t);
     bar.spacing_mut().item_spacing.x = 2.0;
     bar.painter().rect_filled(rect, 0.0, FILL);
-    if button(&mut bar, &mut shown, icons::X, "Quit bluekvm").clicked() {
+    if button(&mut bar, &mut shown, icons::X, tr("Quit bluekvm")).clicked() {
         shown.commands.push(Command::Quit);
     }
-    if button(&mut bar, &mut shown, icons::MAXIMIZE_2, "Restore previous window").clicked() {
+    if button(&mut bar, &mut shown, icons::MAXIMIZE_2, tr("Restore previous window")).clicked() {
         shown.commands.push(Command::Mini(false));
     }
     let (icon, tip) =
-        if state.mute { (icons::VOLUME_X, "Unmute Mac audio") } else { (icons::VOLUME_2, "Mute Mac audio") };
+        if state.mute { (icons::VOLUME_X, tr("Unmute Mac audio")) } else { (icons::VOLUME_2, tr("Mute Mac audio")) };
     let sound = button(&mut bar, &mut shown, icon, tip);
     if sound.clicked() {
         shown.commands.push(Command::Sound(state.mute));
@@ -111,9 +112,9 @@ fn strip(ui: &mut Ui, rect: Rect, t: f32, state: &State) -> Shown {
     painter.galley(pos2(x, rect.center().y - rate.size().y / 2.0), rate, theme::TEXT_DIM);
     // Constrain wide tooltips explicitly.
     let tip = if state.on_top_by_hand {
-        "Drag to move\nRight-click for window options\nincluding Always on Top"
+        tr("Drag to move\nRight-click for window options\nincluding Always on Top")
     } else {
-        "Drag to move\nRight-click for window options"
+        tr("Drag to move\nRight-click for window options")
     };
     let free = Rect::from_min_max(rect.min, pos2(right, rect.max.y));
     bar.interact(free, bar.scope_id().with("drag"), Sense::hover()).on_hover_text(tip);
@@ -137,9 +138,9 @@ fn line(ui: &Ui, text: &str, font: egui::FontId, color: Color32, width: f32) -> 
 /// Show a short explanation here and recovery controls in the main window.
 fn reason(center: &Center) -> String {
     match center {
-        Center::ScreenOff { .. } => "Mac display asleep".into(),
-        Center::Silent(_) => "Mac is not responding".into(),
-        Center::NoCard { .. } => "No capture card".into(),
+        Center::ScreenOff { .. } => tr("Mac display asleep").into(),
+        Center::Silent(_) => tr("Mac is not responding").into(),
+        Center::NoCard { .. } => tr("No capture card").into(),
         Center::Pill(text) => text.clone(),
     }
 }

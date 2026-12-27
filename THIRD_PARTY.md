@@ -10,6 +10,8 @@ and diagrams. The following files retain their upstream licenses.
 | Noto Sans | [Regular](bluekvm/assets/NotoSans-Regular.ttf), [SemiBold](bluekvm/assets/NotoSans-SemiBold.ttf) | [SIL Open Font License 1.1](bluekvm/assets/OFL.txt) · Google |
 | Lucide icon font | [Desktop](bluekvm/assets/Lucide.ttf), [Android](android/app/src/main/res/font/lucide.ttf) | [ISC and MIT notices](bluekvm/assets/Lucide-LICENSE.txt) · Lucide contributors and Cole Bemis for Feather-derived icons |
 | Gradle Wrapper | [Shell launcher](android/gradlew), [Windows launcher](android/gradlew.bat), [wrapper JAR](android/gradle/wrapper/gradle-wrapper.jar) | [Apache License 2.0](android/gradle/LICENSE-APACHE) · [Gradle notice](android/gradle/NOTICE) |
+| BluekvmUI font subsets | [Chinese](bluekvm/assets/ui-zh.ttf), [Japanese](bluekvm/assets/ui-ja.ttf), [Korean](bluekvm/assets/ui-ko.ttf) | [SIL OFL 1.1](bluekvm/assets/OFL-CJK.txt) · static subsets of [Noto Sans SC, JP and KR](https://github.com/google/fonts/tree/main/ofl) |
+| Language flags | [PNG assets](locales/flags) | [MIT](locales/flags/LICENSE) · [flag-icons v7.10.0](https://github.com/lipis/flag-icons/tree/v7.10.0) |
 
 ## Recorded demonstrations
 
@@ -39,9 +41,7 @@ This software is based in part on the work of the Independent JPEG Group.
 
 ## Binary distribution
 
-This repository distributes source and documentation. Before distributing
-a desktop executable, Debian package or APK, collect the applicable notices
-for the exact dependencies and bundled assets in that build. In particular,
-Android currently links libusb statically. Review the source and relinking
-conditions in [section 6 of its license](https://github.com/libusb/libusb/blob/v1.0.30/COPYING)
-when preparing an APK. A debug build is intended for local development.
+The Windows installer and Debian package include the [desktop notices](bluekvm/packaging/NOTICES.txt).
+The APK includes [Android notices](android/app/src/main/assets/NOTICES.txt).
+It statically links libusb. See the [rebuild instructions](android/README.md#rebuild-with-a-modified-libusb)
+and the native source archive on the [release page](https://github.com/fryn3/bluekvm/releases).

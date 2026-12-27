@@ -3,6 +3,7 @@
 //! Up and Down move between sections or rows. Right enters the page. Tab cycles through the rail, page and
 //! close button. Left and Right change values.
 
+use crate::i18n::{message, tr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,13 +62,13 @@ impl Section {
 
     pub fn title(self) -> &'static str {
         match self {
-            Section::Mac => "Mac connection",
-            Section::Keyboard => "Keyboard",
-            Section::Mouse => "Mouse and scrolling",
-            Section::Video => "Video",
-            Section::Sound => "Audio",
-            Section::Sleep => "Sleep and lock",
-            Section::Developer => "Developer",
+            Section::Mac => tr("Mac connection"),
+            Section::Keyboard => tr("Keyboard"),
+            Section::Mouse => tr("Mouse and scrolling"),
+            Section::Video => tr("Video"),
+            Section::Sound => tr("Audio"),
+            Section::Sleep => tr("Sleep and lock"),
+            Section::Developer => tr("Developer"),
         }
     }
 
@@ -142,7 +143,11 @@ pub fn show(ctx: &egui::Context, o: &Options, state: &State) -> dialog::Shown<Ve
                     ui.add(Label::new(title).selectable(false));
                     ui.add_space(8.0);
                     match memory.section {
-                        Section::Mac => mac(ui, &mut page, state),
+                        Section::Mac => {
+                            super::language::picker(ui, &mut page.commands);
+                            ui.add_space(8.0);
+                            mac(ui, &mut page, state);
+                        }
                         Section::Keyboard => keyboard(ui, &mut page, o),
                         Section::Mouse => mouse(ui, &mut page, o),
                         Section::Video => video(ui, &mut page, o),
@@ -160,7 +165,7 @@ pub fn show(ctx: &egui::Context, o: &Options, state: &State) -> dialog::Shown<Ve
                 .id_salt("settings-close")
                 .max_rect(Rect::from_min_size(at, Vec2::splat(theme::BUTTON_HEIGHT))),
         );
-        let close = close_ui.add(IconButton::new(icons::X)).on_hover_text("Close — Esc");
+        let close = close_ui.add(IconButton::new(icons::X)).on_hover_text(tr("Close — Esc"));
         focus_ring(ui, &close, memory.keyboard, CornerRadius::same(theme::RADIUS_BUTTON));
         stops.close = Some(close.id);
         stops.page = page.stops;
@@ -338,7 +343,7 @@ fn sidebar(ui: &mut Ui, rect: Rect, memory: &mut Memory) -> Vec<Id> {
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius { nw: r, sw: r, ne: 0, se: 0 }, theme::SIDEBAR);
     painter.vline(rect.right(), rect.y_range(), Stroke::new(1.0, theme::CARD_EDGE));
-    let title = painter.layout_no_wrap("Settings".into(), theme::bold(theme::TITLE), theme::TEXT);
+    let title = painter.layout_no_wrap(tr("Settings").into(), theme::bold(theme::TITLE), theme::TEXT);
     let mut y = rect.top() + 22.0 + title.size().y + 16.0;
     painter.galley(pos2(rect.left() + 24.0, rect.top() + 22.0), title, theme::TEXT);
     let mut nav = Vec::new();
@@ -370,7 +375,8 @@ fn sidebar(ui: &mut Ui, rect: Rect, memory: &mut Memory) -> Vec<Id> {
         ui.painter().text(at, Align2::LEFT_CENTER, section.title(), theme::body(theme::BODY), text);
     }
     let os = if cfg!(windows) { "Windows" } else { "Linux" };
-    let footer = [format!("bluekvm {} · {os}", env!("CARGO_PKG_VERSION")), "Changes are saved automatically".into()];
+    let footer =
+        [format!("bluekvm {} · {os}", env!("CARGO_PKG_VERSION")), tr("Changes are saved automatically").into()];
     let font = theme::body(12.0);
     let line = ui.ctx().fonts_mut(|f| f.row_height(&font)) + 2.0;
     if y + 12.0 + 2.0 * line + 18.0 <= rect.bottom() {
@@ -889,14 +895,15 @@ pub(super) fn notice(ui: &mut Ui, warning: bool, text: &str) {
 fn mac(ui: &mut Ui, page: &mut Page, state: &State) {
     let row = page.separate(ui);
     ui.add_space(6.0);
-    let pair = Ghost { icon: icons::BLUETOOTH, label: "Pair again…", widest: &[], tip: "" };
+    let pair = Ghost { icon: icons::BLUETOOTH, label: tr("Pair again…"), widest: &[], tip: "" };
     let width = ui.available_width();
     let button = vec2(pair.width(ui), theme::BUTTON_HEIGHT);
     // Stack the button when the text would be too narrow.
     let side = width - 32.0 - 52.0 - 16.0 - 16.0 - button.x >= 200.0;
     let text_width = width - 32.0 - 52.0 - 16.0 - if side { 16.0 + button.x } else { 0.0 };
     let (dot, color) = status_colors(state.link);
-    let transport = if cfg!(windows) { "Bluetooth LE keyboard and mouse" } else { "Bluetooth keyboard and mouse" };
+    let transport =
+        if cfg!(windows) { tr("Bluetooth LE keyboard and mouse") } else { tr("Bluetooth keyboard and mouse") };
     let painter = ui.painter();
     let name = painter.layout(state.mac.to_owned(), theme::bold(16.0), theme::TEXT, text_width);
     let how = painter.layout(transport.to_owned(), theme::body(12.0), theme::TEXT_FAINT, text_width);
@@ -929,14 +936,16 @@ fn mac(ui: &mut Ui, page: &mut Page, state: &State) {
         page.commands.push(Command::Open(Dialog::Setup(Step::Pair)));
     }
     ui.add_space(6.0);
-    let node = format!("Look for “{}” in Bluetooth settings on the Mac.", state.node);
-    page.info(ui, "Laptop name", &node);
+    let node = message("Look for “{0}” in Bluetooth settings on the Mac.", &[&state.node]);
+    page.info(ui, tr("Laptop name"), &node);
     let lost = if cfg!(windows) {
-        "The Mac reconnects when it wakes up. Leave bluekvm open to accept the connection."
+        tr("The Mac reconnects when it wakes up. Leave bluekvm open to accept the connection.")
     } else {
-        "To avoid waking a sleeping Mac, bluekvm waits for you to click Reconnect, click the video or press a key in Control mode."
+        tr(
+            "To avoid waking a sleeping Mac, bluekvm waits for you to click Reconnect, click the video or press a key in Control mode.",
+        )
     };
-    page.info(ui, "When disconnected", lost);
+    page.info(ui, tr("When disconnected"), lost);
 }
 
 /// Connection indicator and label color.
@@ -953,40 +962,42 @@ fn status_colors(link: &LinkState) -> (Color32, Color32) {
 
 /// Switch key, modifier mapping, physical keyboard and clipboard input sources.
 fn keyboard(ui: &mut Ui, page: &mut Page, o: &Options) {
-    let names: Vec<&str> = RELEASE_KEYS.iter().map(|k| k.2).collect();
-    let note = "Switch between View and Control. In Control mode all other keys go to the Mac.";
+    let names: Vec<&str> = RELEASE_KEYS.iter().map(|k| tr(k.2)).collect();
+    let note = tr("Switch between View and Control. In Control mode all other keys go to the Mac.");
     let current = settings::choice(o, "release_key");
-    if let Some(choice) = page.chips(ui, "release_key", "Switch key", note, &names, current) {
+    if let Some(choice) = page.chips(ui, "release_key", tr("Switch key"), note, &names, current) {
         page.commands.push(Command::Set { key: "release_key", choice });
     }
     // The Mac layout maps Alt to Command. The labeled layout maps Super.
-    let titles = ["Mac layout".to_string(), "As labeled".to_string()];
-    let note = format!("Choose which laptop keys act as {} and {}.", icons::COMMAND, icons::OPTION);
+    let titles = [tr("Mac layout").to_string(), tr("As labeled").to_string()];
+    let note = message("Choose which laptop keys act as {0} and {1}.", &[&icons::COMMAND, &icons::OPTION]);
     let selected = Some(if o.swap_alt_cmd { 0 } else { 1 });
-    let picked = page.cards(ui, "swap_alt_cmd", "Command and Option", &note, &titles, selected, 2, |ui, i| {
+    let picked = page.cards(ui, "swap_alt_cmd", tr("Command and Option"), &note, &titles, selected, 2, |ui, i| {
         modifier_card(ui, i == 0);
     });
     if let Some(card) = picked {
         page.commands.push(Command::Set { key: "swap_alt_cmd", choice: (card == 0) as usize });
     }
     let note =
-        "Choose ISO for an extra key between Left Shift and Z, or JIS for a Japanese keyboard. Reconnect to apply.";
+        tr("Choose ISO for an extra key between Left Shift and Z, or JIS for a Japanese keyboard. Reconnect to apply.");
     let current = settings::choice(o, "keyboard_type");
-    if let Some(choice) = page.segments(ui, "keyboard_type", "Keyboard type", note, &["ANSI", "ISO", "JIS"], current) {
+    if let Some(choice) =
+        page.segments(ui, "keyboard_type", tr("Keyboard type"), note, &["ANSI", "ISO", "JIS"], current)
+    {
         page.commands.push(Command::Set { key: "keyboard_type", choice });
     }
     let titles: Vec<String> = MAC_LAYOUTS.iter().map(|(key, _)| layouts_title(key)).collect();
-    let note = format!(
-        "For clipboard typing, select the same input sources as on the Mac. {}\u{a0}Space switches between the two. Check System Settings → Keyboard → Input Sources.",
-        icons::CHEVRON_UP
+    let note = message(
+        "For clipboard typing, select the same input sources as on the Mac. {0} Space switches between the two. Check System Settings → Keyboard → Input Sources.",
+        &[&icons::CHEVRON_UP],
     );
     let selected = Some(settings::choice(o, "mac_layouts"));
-    let picked = page.cards(ui, "mac_layouts", "Mac input sources", &note, &titles, selected, 3, |ui, i| {
+    let picked = page.cards(ui, "mac_layouts", tr("Mac input sources"), &note, &titles, selected, 3, |ui, i| {
         // Punctuation distinguishes the two Russian layouts.
         let what = [
-            "PC layout. Period and comma share the key to the right of the last letter.",
-            "Apple layout. Use Shift+7 for a period and Shift+6 for a comma.",
-            "English only. Clipboard typing will skip Russian letters.",
+            tr("PC layout. Period and comma share the key to the right of the last letter."),
+            tr("Apple layout. Use Shift+7 for a period and Shift+6 for a comma."),
+            tr("English only. Clipboard typing will skip Russian letters."),
         ];
         let text = RichText::new(what[i]).font(theme::body(theme::SMALL)).color(theme::TEXT_DIM);
         ui.add(Label::new(text).wrap().selectable(false));
@@ -997,7 +1008,9 @@ fn keyboard(ui: &mut Ui, page: &mut Page, o: &Options) {
     notice(
         ui,
         false,
-        "When you use the keyboard, the Mac interprets physical keys according to its current input source. These settings apply only to clipboard typing.",
+        tr(
+            "When you use the keyboard, the Mac interprets physical keys according to its current input source. These settings apply only to clipboard typing.",
+        ),
     );
 }
 
@@ -1005,8 +1018,8 @@ fn keyboard(ui: &mut Ui, page: &mut Page, o: &Options) {
 fn layouts_title(key: &str) -> String {
     let names: Vec<&str> = settings::mac_layouts(key).iter().map(|l| l.name).collect();
     match names[..] {
-        [one] => format!("{one} only"),
-        _ => names.join(" and "),
+        [one] => message("{0} only", &[&one]),
+        _ => names.join(tr(" and ")),
     }
 }
 
@@ -1023,7 +1036,7 @@ pub(super) fn modifier_card(ui: &mut Ui, swapped: bool) {
     keycaps(ui, &keys);
     ui.add_space(10.0);
     let note = if swapped {
-        format!("Place {} under your thumb, as on a Mac", icons::COMMAND)
+        message("Place {0} under your thumb, as on a Mac", &[&icons::COMMAND])
     } else {
         format!("{SUPER} = {}, Alt = {}", icons::COMMAND, icons::OPTION)
     };
@@ -1076,12 +1089,12 @@ fn scale_text(scale: f64) -> String {
 /// Control speed here and direction on the Mac.
 fn mouse(ui: &mut Ui, page: &mut Page, o: &Options) {
     let labels: Vec<String> = WHEEL_SCALES.iter().map(|v| scale_text(*v)).collect();
-    let note = "Adjust how far the Mac scrolls for each wheel step or trackpad gesture.";
+    let note = tr("Adjust how far the Mac scrolls for each wheel step or trackpad gesture.");
     let current = settings::choice(o, "wheel_scale");
-    if let Some(choice) = page.steps(ui, "wheel_scale", "Scroll speed", note, &labels, current) {
+    if let Some(choice) = page.steps(ui, "wheel_scale", tr("Scroll speed"), note, &labels, current) {
         page.commands.push(Command::Set { key: "wheel_scale", choice });
     }
-    page.info(ui, "Scroll direction", "On the Mac, open System Settings → Mouse → Natural scrolling.");
+    page.info(ui, tr("Scroll direction"), tr("On the Mac, open System Settings → Mouse → Natural scrolling."));
 }
 
 /// Capture quality, background behavior and startup display mode.
@@ -1089,53 +1102,67 @@ fn video(ui: &mut Ui, page: &mut Page, o: &Options) {
     let titles: Vec<String> = QUALITIES.iter().map(|((_, h), fps)| format!("{h}p · {fps} fps")).collect();
     // Do not show latency estimates measured on other hardware.
     let cards: [&str; 4] = [
-        "Sharp. Recommended",
-        "Softer, uses less bandwidth",
-        "For 30 Hz output or limited USB bandwidth",
-        "Lowest USB bandwidth",
+        tr("Sharp. Recommended"),
+        tr("Softer, uses less bandwidth"),
+        tr("For 30 Hz output or limited USB bandwidth"),
+        tr("Lowest USB bandwidth"),
     ];
     let selected = QUALITIES.iter().position(|q| *q == (o.size, o.fps));
-    let note = "The capture card supports up to 1920 × 1080.";
-    let picked = page.cards(ui, "quality", "Video quality", note, &titles, selected, 2, |ui, i| {
+    let note = tr("The capture card supports up to 1920 × 1080.");
+    let picked = page.cards(ui, "quality", tr("Video quality"), note, &titles, selected, 2, |ui, i| {
         let text = RichText::new(cards[i]).font(theme::body(theme::SMALL)).color(theme::TEXT_DIM);
         ui.add(Label::new(text).wrap().selectable(false));
     });
     if let Some(choice) = picked {
         page.commands.push(Command::Set { key: "quality", choice });
     }
-    let note = "Limit how many frames bluekvm draws per second. Lower rates reduce CPU and GPU load without changing the capture rate.";
-    let labels: Vec<String> =
-        settings::MAX_FPS.iter().map(|n| if *n == 0 { "All frames".to_string() } else { format!("{n} fps") }).collect();
+    let note = tr(
+        "Limit how many frames bluekvm draws per second. Lower rates reduce CPU and GPU load without changing the capture rate.",
+    );
+    let labels: Vec<String> = settings::MAX_FPS
+        .iter()
+        .map(|n| if *n == 0 { tr("All frames").to_string() } else { format!("{n} fps") })
+        .collect();
     let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
     let current = settings::choice(o, "max_fps");
-    if let Some(choice) = page.segments(ui, "max_fps", "Frame rate", note, &labels, current) {
+    if let Some(choice) = page.segments(ui, "max_fps", tr("Frame rate"), note, &labels, current) {
         page.commands.push(Command::Set { key: "max_fps", choice });
     }
-    let note =
-        "Choose how to enlarge video beyond its native size. Efficient uses less GPU power and softens text slightly.";
-    let labels: Vec<&str> = settings::SCALES.iter().map(|k| k.1).collect();
+    let note = tr(
+        "Choose how to enlarge video beyond its native size. Efficient uses less GPU power and softens text slightly.",
+    );
+    let labels: Vec<&str> = settings::SCALES.iter().map(|k| tr(k.1)).collect();
     let current = settings::choice(o, "scale");
-    if let Some(choice) = page.segments(ui, "scale", "Scaling", note, &labels, current) {
+    if let Some(choice) = page.segments(ui, "scale", tr("Scaling"), note, &labels, current) {
         page.commands.push(Command::Set { key: "scale", choice });
     }
-    let note =
-        format!("Pause freezes the video and dims it after {} s. Decoding stops to save power.", settings::DIM_SECONDS);
+    let note = message(
+        "Pause freezes the video and dims it after {0} s. Decoding stops to save power.",
+        &[&settings::DIM_SECONDS],
+    );
     // The first segment enables freeze_unfocused.
     let pause = if o.freeze_unfocused { 0 } else { 1 };
-    if let Some(i) =
-        page.segments(ui, "freeze_unfocused", "When out of focus", &note, &["Paused", "Keep playing"], pause)
-    {
+    if let Some(i) = page.segments(
+        ui,
+        "freeze_unfocused",
+        tr("When out of focus"),
+        &note,
+        &[tr("Paused"), tr("Keep playing")],
+        pause,
+    ) {
         page.commands.push(Command::Set { key: "freeze_unfocused", choice: (i == 0) as usize });
     }
-    let note = "Press F or F11 in View mode, or use the toolbar button.";
+    let note = tr("Press F or F11 in View mode, or use the toolbar button.");
     let current = settings::choice(o, "fullscreen");
-    if let Some(choice) = page.segments(ui, "fullscreen", "On startup", note, &["Windowed", "Full screen"], current) {
+    if let Some(choice) =
+        page.segments(ui, "fullscreen", tr("On startup"), note, &[tr("Windowed"), tr("Full screen")], current)
+    {
         page.commands.push(Command::Set { key: "fullscreen", choice });
     }
-    let note = "Keep the toolbar above the video or move the pointer to the top edge to reveal it.";
+    let note = tr("Keep the toolbar above the video or move the pointer to the top edge to reveal it.");
     let current = settings::choice(o, "pin_header");
     if let Some(choice) =
-        page.segments(ui, "pin_header", "Full-screen toolbar", note, &["Auto-hide", "Pinned"], current)
+        page.segments(ui, "pin_header", tr("Full-screen toolbar"), note, &[tr("Auto-hide"), tr("Pinned")], current)
     {
         page.commands.push(Command::Set { key: "pin_header", choice });
     }
@@ -1143,12 +1170,14 @@ fn video(ui: &mut Ui, page: &mut Page, o: &Options) {
 
 /// Playback with a warning if audio failed to start.
 fn sound(ui: &mut Ui, page: &mut Page, o: &Options, state: &State) {
-    let note = "Play audio from the capture card through your laptop speakers or headphones. You can also use the toolbar button.";
-    if let Some(on) = page.switch(ui, "sound", "Play Mac audio", note, !o.mute) {
+    let note = tr(
+        "Play audio from the capture card through your laptop speakers or headphones. You can also use the toolbar button.",
+    );
+    if let Some(on) = page.switch(ui, "sound", tr("Play Mac audio"), note, !o.mute) {
         page.commands.push(Command::Sound(on));
     }
     if state.audio == AudioState::Failed {
-        notice(ui, true, "Audio failed to start. See log.");
+        notice(ui, true, tr("Audio failed to start. See log."));
     }
 }
 
@@ -1161,29 +1190,30 @@ fn sleep(ui: &mut Ui, page: &mut Page, o: &Options) {
 /// Reveal the key and pointer options when Keep awake is enabled.
 fn stay_awake(ui: &mut Ui, page: &mut Page, o: &Options) {
     let note = if o.stays_awake() {
-        format!(
-            "After {STAY_AWAKE_SECONDS} s of inactivity, bluekvm uses the key or pointer movement selected below to keep the Mac awake and unlocked."
+        message(
+            "After {0} s of inactivity, bluekvm uses the key or pointer movement selected below to keep the Mac awake and unlocked.",
+            &[&STAY_AWAKE_SECONDS],
         )
     } else if o.stay_awake {
-        "No key or pointer movement selected. Turn this on to use Shift.".into()
+        tr("No key or pointer movement selected. Turn this on to use Shift.").into()
     } else {
-        "The Mac can sleep or turn off its display as usual.".into()
+        tr("The Mac can sleep or turn off its display as usual.").into()
     };
-    if let Some(on) = page.switch(ui, "stay_awake", "Keep Mac awake", &note, o.stays_awake()) {
+    if let Some(on) = page.switch(ui, "stay_awake", tr("Keep Mac awake"), &note, o.stays_awake()) {
         page.commands.push(Command::StayAwake(on));
     }
     if !o.stay_awake {
         return;
     }
     Frame::new().inner_margin(Margin { left: INDENT, ..Margin::ZERO }).show(ui, |ui| {
-        let names: Vec<&str> = STAY_AWAKE_KEYS.iter().map(|k| k.2).collect();
+        let names: Vec<&str> = STAY_AWAKE_KEYS.iter().map(|k| tr(k.2)).collect();
         let current = settings::choice(o, "stay_awake_key");
         let note = stay_awake_key_hint(o.stay_awake_key);
-        if let Some(choice) = page.chips(ui, "stay_awake_key", "Keep-awake key", &note, &names, current) {
+        if let Some(choice) = page.chips(ui, "stay_awake_key", tr("Keep-awake key"), &note, &names, current) {
             page.commands.push(Command::Set { key: "stay_awake_key", choice });
         }
         let note = stay_awake_mouse_hint(o.stay_awake_mouse);
-        if let Some(on) = page.switch(ui, "stay_awake_mouse", "Move Mac pointer", &note, o.stay_awake_mouse) {
+        if let Some(on) = page.switch(ui, "stay_awake_mouse", tr("Move Mac pointer"), &note, o.stay_awake_mouse) {
             page.commands.push(Command::Set { key: "stay_awake_mouse", choice: on as usize });
         }
     });
@@ -1192,13 +1222,14 @@ fn stay_awake(ui: &mut Ui, page: &mut Page, o: &Options) {
 /// Warn when a Mac that stays awake will remain accessible after locking the laptop.
 fn lock(ui: &mut Ui, page: &mut Page, o: &Options) {
     let system = if cfg!(windows) { "Windows" } else { "Linux" };
-    let note = format!("Send {} to the Mac when you lock {system} or close the lid.", menu::sign(MacKey::Lock));
-    let title = "Lock Mac with laptop";
+    let note =
+        message("Send {0} to the Mac when you lock {1} or close the lid.", &[&menu::sign(MacKey::Lock), &system]);
+    let title = tr("Lock Mac with laptop");
     if let Some(on) = page.switch(ui, "lock_with_laptop", title, &note, o.lock_with_laptop) {
         page.commands.push(Command::Set { key: "lock_with_laptop", choice: on as usize });
     }
-    let note = "Lock your Mac when you close the window.";
-    let title = "Lock Mac on exit";
+    let note = tr("Lock your Mac when you close the window.");
+    let title = tr("Lock Mac on exit");
     if let Some(on) = page.switch(ui, "lock_on_close", title, note, o.lock_on_close) {
         page.commands.push(Command::Set { key: "lock_on_close", choice: on as usize });
     }
@@ -1206,7 +1237,7 @@ fn lock(ui: &mut Ui, page: &mut Page, o: &Options) {
         notice(
             ui,
             true,
-            "Your Mac will stay awake and unlocked if you step away. Consider enabling Lock Mac with laptop.",
+            tr("Your Mac will stay awake and unlocked if you step away. Consider enabling Lock Mac with laptop."),
         );
     }
 }
@@ -1215,33 +1246,37 @@ fn lock(ui: &mut Ui, page: &mut Page, o: &Options) {
 fn stay_awake_key_hint(key: &str) -> String {
     let (usage, name) = settings::stay_awake_key(key);
     let Some(usage) = usage else {
-        return "No key. Without pointer movement, the Mac can sleep as usual.".into();
+        return tr("No key. Without pointer movement, the Mac can sleep as usual.").into();
     };
     let alone = if usage >= crate::hid::MOD_FIRST {
-        format!("Pressing {name} alone has no effect.")
+        message("Pressing {0} alone has no effect.", &[&name])
     } else {
-        format!("macOS has no default action for {name}. F14 and F15 control brightness and are omitted.")
+        message("macOS has no default action for {0}. F14 and F15 control brightness and are omitted.", &[&name])
     };
-    format!(
-        "After {STAY_AWAKE_SECONDS} s of inactivity, bluekvm taps {name} to keep the Mac awake or wake the display. {alone}"
+    message(
+        "After {0} s of inactivity, bluekvm taps {1} to keep the Mac awake or wake the display. {2}",
+        &[&STAY_AWAKE_SECONDS, &name, &alone],
     )
 }
 
 /// Explain pointer movement.
 fn stay_awake_mouse_hint(on: bool) -> String {
     if on {
-        format!(
-            "After {STAY_AWAKE_SECONDS} s of inactivity, bluekvm nudges the pointer from its last known position. This may interfere with a physical mouse and may not wake the display. Try using a key instead."
+        message(
+            "After {0} s of inactivity, bluekvm nudges the pointer from its last known position. This may interfere with a physical mouse and may not wake the display. Try using a key instead.",
+            &[&STAY_AWAKE_SECONDS],
         )
     } else {
-        "Leave the pointer alone. Without a key, the Mac can sleep as usual.".into()
+        tr("Leave the pointer alone. Without a key, the Mac can sleep as usual.").into()
     }
 }
 
 /// Metrics, diagnostics and report tools.
 fn developer(ui: &mut Ui, page: &mut Page, o: &Options, state: &State) {
-    let note = "Show frame rate, timing, CPU and GPU usage in the lower left. Updates once a second. Monitoring stops when both the overlay and diagnostics are off.";
-    if let Some(on) = page.switch(ui, "metrics", "Performance overlay", note, o.metrics) {
+    let note = tr(
+        "Show frame rate, timing, CPU and GPU usage in the lower left. Updates once a second. Monitoring stops when both the overlay and diagnostics are off.",
+    );
+    if let Some(on) = page.switch(ui, "metrics", tr("Performance overlay"), note, o.metrics) {
         page.commands.push(Command::Set { key: "metrics", choice: on as usize });
     }
     if o.metrics {
@@ -1260,25 +1295,26 @@ fn developer(ui: &mut Ui, page: &mut Page, o: &Options, state: &State) {
         });
         ui.add_space(4.0);
     }
-    let note = format!(
-        "Save a Mac frame every {} s and keep the last five minutes. Keystrokes are excluded from the log. Equivalent to -v.",
-        settings::SNAPSHOT_SECONDS
+    let note = message(
+        "Save a Mac frame every {0} s and keep the last five minutes. Keystrokes are excluded from the log. Equivalent to -v.",
+        &[&settings::SNAPSHOT_SECONDS],
     );
-    if let Some(on) = page.switch(ui, "verbose", "Detailed log and Mac screenshots", &note, o.verbose) {
+    if let Some(on) = page.switch(ui, "verbose", tr("Detailed log and Mac screenshots"), &note, o.verbose) {
         page.commands.push(Command::Set { key: "verbose", choice: on as usize });
     }
     let copy = if state.copied {
-        Ghost { icon: icons::CHECK, label: "Copied", widest: &["Copy report"], tip: "" }
+        Ghost { icon: icons::CHECK, label: tr("Copied"), widest: &[tr("Copy report")], tip: "" }
     } else {
         Ghost {
             icon: icons::CLIPBOARD_COPY,
-            label: "Copy report",
-            widest: &["Copied"],
-            tip: "Check device names and addresses in the report before sharing",
+            label: tr("Copy report"),
+            widest: &[tr("Copied")],
+            tip: tr("Check device names and addresses in the report before sharing"),
         }
     };
-    let folder = Ghost { icon: icons::FOLDER_OPEN, label: "Open folder", widest: &[], tip: "" };
-    let pressed = page.buttons(ui, "log", "Logs and screenshots", (state.folder, theme::mono(12.0)), &[folder, copy]);
+    let folder = Ghost { icon: icons::FOLDER_OPEN, label: tr("Open folder"), widest: &[], tip: "" };
+    let pressed =
+        page.buttons(ui, "log", tr("Logs and screenshots"), (state.folder, theme::mono(12.0)), &[folder, copy]);
     match pressed {
         Some(0) => page.commands.push(Command::OpenLogFolder),
         Some(_) => page.commands.push(Command::CopyReport),
@@ -1557,6 +1593,27 @@ mod tests {
         assert_eq!(w.press(Key::ArrowUp), []);
         assert_eq!(w.press(Key::Enter), [set("lock_with_laptop", 1)]);
         assert!(w.opts.lock_on_close && !w.opts.stays_open());
+    }
+
+    #[test]
+    fn all_interface_languages_keep_the_mac_input_source() {
+        let mut w = Window::new();
+        let layouts = w.opts.mac_layouts;
+        for (index, language) in crate::i18n::LANGUAGES.iter().enumerate() {
+            settings::set_choice(&mut w.opts, "language", index);
+            crate::i18n::select(w.opts.language);
+            assert_eq!(settings::choice(&w.opts, "language"), index);
+            assert_eq!(settings::value_of(&w.opts, "language").unwrap(), language.code);
+            assert_eq!(w.opts.mac_layouts, layouts);
+            w.settle();
+            w.ctx.fonts_mut(|fonts| {
+                assert!(fonts.has_glyphs(&theme::body(theme::BODY), language.name), "{}", language.code);
+                for section in Section::ALL {
+                    assert!(fonts.has_glyphs(&theme::body(theme::BODY), section.title()), "{}", section.title());
+                }
+            });
+        }
+        crate::i18n::select("en");
     }
 
     #[test]

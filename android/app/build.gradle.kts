@@ -5,7 +5,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release numbers come from the same manifest as the desktop builds.
+val appVersion = rootProject.file("../Cargo.toml").readLines()
+    .single { it.startsWith("version = ") }.substringAfter('"').substringBefore('"')
+val (major, minor, patch) = appVersion.split('.').map(String::toInt)
+require(major in 0..2099 && minor in 0..999 && patch in 0..999)
+
 android {
+    sourceSets.getByName("main").assets.directories.add(rootProject.file("../locales").path)
     namespace = "io.github.bluekvm"
     compileSdk = 37
     ndkVersion = "29.0.14206865"
@@ -14,8 +21,8 @@ android {
         applicationId = "io.github.bluekvm"
         minSdk = 28 // BluetoothHidDevice requires Android 9.
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = major * 1_000_000 + minor * 1_000 + patch
+        versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static") } }
     }
@@ -29,6 +36,8 @@ android {
             buildConfigField("boolean", "SAVE_FRAMES", saveFrames.toString())
         }
         release {
+            // Keep the published app independent of existing local debug installations.
+            applicationIdSuffix = ".app"
             buildConfigField("boolean", "TEST_INPUT", "false")
             buildConfigField("boolean", "SAVE_FRAMES", "false")
         }

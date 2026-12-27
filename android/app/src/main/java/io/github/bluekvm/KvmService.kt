@@ -23,7 +23,7 @@ class KvmService : Service() {
             return START_NOT_STICKY
         }
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Mac connection", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, tr("Mac connection"), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -33,10 +33,10 @@ class KvmService : Service() {
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setContentTitle("bluekvm")
-            .setContentText("Keyboard and mouse for Mac")
+            .setContentText(tr("Keyboard and mouse for Mac"))
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Quit bluekvm", stop).build())
+            .addAction(Notification.Action.Builder(null, tr("Quit bluekvm"), stop).build())
             .build()
         goForeground(n)
         return START_NOT_STICKY

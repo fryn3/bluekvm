@@ -3,9 +3,24 @@
 **Control a Mac mini from a Windows or Linux laptop, or an Android tablet.**
 Use the screen, speakers and controls you already have. Nothing to install on the Mac. No network required.
 
+**[Download bluekvm 0.5.0](https://github.com/fryn3/bluekvm/releases/tag/v0.5.0)** · [Windows installer](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm-0.5.0-windows-x64-setup.exe) · [Linux .deb](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm_0.5.0_amd64.deb) · [Android APK](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm-0.5.0-android.apk)
+
 [![Open macOS Displays and type in TextEdit from Windows. Then move windows, zoom and follow the Mac pointer on Android.](docs/media/mac-mini.webp)](docs/media/bluekvm.mp4)
 
 **[Watch the 45-second demo](docs/media/bluekvm.mp4)** · [Windows setup](docs/setup.md#windows) · [Linux setup](docs/setup.md#linux) · [Android setup](android/README.md)
+
+## Install bluekvm
+
+| Device | Getting started |
+| --- | --- |
+| Windows x64 | Run the installer and open **bluekvm** from the Start menu. |
+| Ubuntu 24.04 x64 | Open the Debian package in App Center or [install it with apt](docs/setup.md#linux). |
+| Android 9 or newer | Open the APK on an ARM64 or x86-64 device and follow the [installation steps](android/README.md#install). |
+
+Select **App language** during desktop setup or in **Settings** on either
+device. Choose **English**, **Deutsch**, **Español**, **Français**, **Italiano**,
+**Português**, **Русский**, **Türkçe**, **简体中文**, **日本語** or **한국어**.
+The app remembers your choice. The Mac keyboard layout stays the same.
 
 ## From a mouse to a touchscreen
 

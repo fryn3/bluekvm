@@ -3,6 +3,7 @@
 //!
 //! Drag empty space to see the video underneath. Remember each dialog position for this session.
 
+use crate::i18n::tr;
 use egui::{
     Align, Align2, Color32, Frame, Id, Label, Layout, Margin, Rect, RichText, Sense, Shadow, Stroke, Ui, UiBuilder,
     Vec2, pos2, vec2,
@@ -41,7 +42,7 @@ pub fn show<R>(ctx: &egui::Context, id: &str, title: &str, width: f32, content: 
                 let title = RichText::new(title).font(theme::bold(theme::TITLE)).color(theme::TEXT);
                 ui.add(Label::new(title).selectable(false));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.add(widgets::IconButton::new(icons::X)).on_hover_text("Close — Esc").clicked()
+                    ui.add(widgets::IconButton::new(icons::X)).on_hover_text(tr("Close — Esc")).clicked()
                 })
                 .inner
             })

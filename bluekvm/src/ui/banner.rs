@@ -1,6 +1,7 @@
 //! Show connection or capture problems below the toolbar. Each banner offers a recovery action and consumes
 //! pointer events locally, even in Control mode. Dismissal lasts until recovery or escalation.
 
+use crate::i18n::{message, tr};
 use std::sync::Arc;
 
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
@@ -102,8 +103,8 @@ pub fn list(link: &LinkState, video: &VideoState, cx: &Context) -> Vec<Banner> {
             topic: Topic::Card,
             tone: Tone::Warning,
             icon: icons::VIDEO_OFF,
-            title: "Capture card in use.".into(),
-            text: "Close the other app using the card".into(),
+            title: tr("Capture card in use.").into(),
+            text: tr("Close the other app using the card").into(),
             action: Action::None,
         });
     }
@@ -119,81 +120,96 @@ fn link_banner(link: &LinkState, cx: &Context) -> Option<Banner> {
         text,
         action,
     };
-    let repair = || Action::Button("Pair again…", Command::Open(Dialog::Setup(Step::Pair)));
+    let repair = || Action::Button(tr("Pair again…"), Command::Open(Dialog::Setup(Step::Pair)));
     let reconnect = || {
-        if cx.can_reconnect { Action::Button("Reconnect", Command::Reconnect) } else { Action::None }
+        if cx.can_reconnect { Action::Button(tr("Reconnect"), Command::Reconnect) } else { Action::None }
     };
-    let lost = "Connection to Mac lost.";
+    let lost = tr("Connection to Mac lost.");
     let (warning, error) = (Tone::Warning, Tone::Error);
     Some(match link {
         LinkState::Lost(_) | LinkState::Retrying { .. } | LinkState::Connecting if cx.mac_silent => return None,
         // Windows waits for the Mac, so there is no manual retry button.
-        LinkState::Lost(Why::Dropped) if cfg!(windows) => {
-            banner(warning, icons::BLUETOOTH_OFF, lost, "The Mac will reconnect when it wakes up".into(), Action::None)
-        }
+        LinkState::Lost(Why::Dropped) if cfg!(windows) => banner(
+            warning,
+            icons::BLUETOOTH_OFF,
+            lost,
+            tr("The Mac will reconnect when it wakes up").into(),
+            Action::None,
+        ),
         LinkState::Lost(_) if cfg!(windows) => banner(
             warning,
             icons::BLUETOOTH_OFF,
-            "Mac not connected.",
-            "The Mac will reconnect when it is on and awake".into(),
+            tr("Mac not connected."),
+            tr("The Mac will reconnect when it is on and awake").into(),
             Action::None,
         ),
         LinkState::Lost(why @ Why::Denied) | LinkState::Retrying { why: why @ Why::Denied, .. } => {
             banner(warning, icons::BLUETOOTH_OFF, lost, why.to_string(), repair())
         }
         LinkState::Lost(why) => banner(warning, icons::BLUETOOTH_OFF, lost, why.to_string(), reconnect()),
-        LinkState::Retrying { why, retry } => {
-            banner(warning, icons::BLUETOOTH_OFF, lost, format!("{why} · retrying in {retry} s"), reconnect())
-        }
+        LinkState::Retrying { why, retry } => banner(
+            warning,
+            icons::BLUETOOTH_OFF,
+            lost,
+            message("{0} · retrying in {1} s", &[&why, &retry]),
+            reconnect(),
+        ),
         LinkState::Connecting if cx.reconnecting => {
-            banner(warning, icons::BLUETOOTH_OFF, lost, Why::Dropped.to_string(), Action::Busy("Connecting…"))
+            banner(warning, icons::BLUETOOTH_OFF, lost, Why::Dropped.to_string(), Action::Busy(tr("Connecting…")))
         }
         LinkState::BluetoothOff(radio) => {
-            let input = if cx.picture { "Video is available, but input is offline" } else { "Input is offline" };
+            let input =
+                if cx.picture { tr("Video is available, but input is offline") } else { tr("Input is offline") };
             let (text, action) = match radio {
                 Radio::Off | Radio::Blocked => {
-                    (input.to_string(), Action::Button("Turn on Bluetooth", Command::BluetoothOn))
+                    (input.to_string(), Action::Button(tr("Turn on Bluetooth"), Command::BluetoothOn))
                 }
-                Radio::TurningOn => (input.to_string(), Action::Busy("Turning on…")),
-                Radio::Switch => ("Use the Bluetooth switch or key on your laptop".into(), Action::None),
-                Radio::Denied => (format!("Turn it on {SYSTEM_BLUETOOTH}"), Action::None),
+                Radio::TurningOn => (input.to_string(), Action::Busy(tr("Turning on…"))),
+                Radio::Switch => (tr("Use the Bluetooth switch or key on your laptop").into(), Action::None),
+                Radio::Denied => (message("Turn it on {0}", &[&tr(SYSTEM_BLUETOOTH)]), Action::None),
             };
-            banner(warning, icons::BLUETOOTH_OFF, "Bluetooth is off.", text, action)
+            banner(warning, icons::BLUETOOTH_OFF, tr("Bluetooth is off."), text, action)
         }
         LinkState::NotPaired => banner(
             warning,
             icons::BLUETOOTH,
-            "Mac not paired.",
-            "Pair your Mac to control it from this laptop".into(),
-            Action::Button("Pair…", Command::Open(Dialog::Setup(Step::Pair))),
+            tr("Mac not paired."),
+            tr("Pair your Mac to control it from this laptop").into(),
+            Action::Button(tr("Pair…"), Command::Open(Dialog::Setup(Step::Pair))),
         ),
         LinkState::Unpaired(why) => {
             let (title, text) = match why {
-                Unpaired::ByMac => ("This Mac forgot the laptop.", "Pair again to restore control"),
+                Unpaired::ByMac => (tr("This Mac forgot the laptop."), tr("Pair again to restore control")),
                 Unpaired::ByLaptop if cfg!(windows) => {
-                    ("This laptop forgot the Mac.", "Windows no longer remembers this Mac")
+                    (tr("This laptop forgot the Mac."), tr("Windows no longer remembers this Mac"))
                 }
-                Unpaired::ByLaptop => ("This laptop forgot the Mac.", "The pairing has been removed"),
-                Unpaired::AsComputer => ("Paired as a computer.", "Pair as a keyboard to enable control"),
-                Unpaired::Unrecognized => ("Mac does not recognize this laptop.", "The connection drops immediately"),
+                Unpaired::ByLaptop => (tr("This laptop forgot the Mac."), tr("The pairing has been removed")),
+                Unpaired::AsComputer => (tr("Paired as a computer."), tr("Pair as a keyboard to enable control")),
+                Unpaired::Unrecognized => {
+                    (tr("Mac does not recognize this laptop."), tr("The connection drops immediately"))
+                }
             };
             banner(error, icons::TRIANGLE_ALERT, title, text.into(), repair())
         }
-        LinkState::Error(text) => {
-            banner(error, icons::TRIANGLE_ALERT, "Bluetooth error.", format!("{text} — retrying"), Action::None)
-        }
+        LinkState::Error(text) => banner(
+            error,
+            icons::TRIANGLE_ALERT,
+            tr("Bluetooth error."),
+            message("{0} — retrying", &[&text]),
+            Action::None,
+        ),
         LinkState::NoAdapter => banner(
             error,
             icons::BLUETOOTH_OFF,
-            "Bluetooth unavailable.",
-            "You can view the Mac but cannot control it".into(),
+            tr("Bluetooth unavailable."),
+            tr("You can view the Mac but cannot control it").into(),
             Action::None,
         ),
         LinkState::Unsupported => banner(
             error,
             icons::BLUETOOTH_OFF,
-            "Incompatible Bluetooth adapter.",
-            "BLE keyboard mode requires peripheral support".into(),
+            tr("Incompatible Bluetooth adapter."),
+            tr("BLE keyboard mode requires peripheral support").into(),
             Action::None,
         ),
         LinkState::Connected { .. } | LinkState::Connecting | LinkState::Pairing(_) | LinkState::Disabled => {
@@ -322,7 +338,7 @@ pub fn show(ui: &mut Ui, left_top: egui::Pos2, width: f32, banner: &Banner) -> S
     }
     let response = ui
         .interact(close, ui.scope_id().with(("banner-close", banner.topic)), Sense::click())
-        .on_hover_text("Dismiss until next time");
+        .on_hover_text(tr("Dismiss until next time"));
     let fill = if response.is_pointer_button_down_on() {
         theme::PRESSED
     } else if response.hovered() {

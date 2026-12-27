@@ -11,6 +11,7 @@ use bluekvm::{app, audio, capture, config, hid, link, logger};
 #[derive(Parser)]
 #[command(
     name = "bluekvm",
+    version,
     about = "View a Mac via HDMI capture and control it over Bluetooth. Setup opens automatically for an unpaired Mac. On Linux you can also run bluekvm pair.",
     after_help = "Click the video or tap the switch key (--release-key) to control the Mac. Tap again to return. Hold for shortcuts, or combine with F for full screen or Q to quit. In View mode, F11 toggles full screen and F10 opens the menu. Settings persist. Command-line options apply to this session only, except --keyboard-type."
 )]

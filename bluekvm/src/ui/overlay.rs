@@ -1,5 +1,6 @@
 //! Center connection and capture messages over missing video. Show pause status near the top of a frozen image.
 
+use crate::i18n::{message, tr};
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, Color32, CornerRadius, Layout, Rect, Stroke, Ui, UiBuilder, pos2, vec2};
 
@@ -46,7 +47,7 @@ pub fn center(video: &VideoState, link: &LinkState, has_frame: bool, can_reconne
     Some(match video {
         VideoState::Running(_) => return None,
         VideoState::Starting if has_frame => return None,
-        VideoState::Starting => Center::Pill("Starting video…".into()),
+        VideoState::Starting => Center::Pill(tr("Starting video…").into()),
         VideoState::ScreenOff => match link {
             LinkState::Connected { .. } => Center::ScreenOff { wake: true },
             LinkState::Connecting => Center::Silent(wake(true)),
@@ -55,11 +56,11 @@ pub fn center(video: &VideoState, link: &LinkState, has_frame: bool, can_reconne
             _ => Center::ScreenOff { wake: false },
         },
         VideoState::Unplugged => Center::NoCard { mac: link.connected() },
-        VideoState::NoSignal => Center::Pill("No signal".into()),
-        VideoState::Stalled => Center::Pill("No frames received. Reopening capture card…".into()),
+        VideoState::NoSignal => Center::Pill(tr("No signal").into()),
+        VideoState::Stalled => Center::Pill(tr("No frames received. Reopening capture card…").into()),
         // The banner gives the reason.
-        VideoState::Busy => Center::Pill("No video".into()),
-        other => Center::Pill(format!("No video: {other}")),
+        VideoState::Busy => Center::Pill(tr("No video").into()),
+        other => Center::Pill(message("No video: {0}", &[&other])),
     })
 }
 
@@ -93,27 +94,27 @@ pub fn show(ui: &mut Ui, picture: Rect, center: &Center) -> Shown {
             ui,
             picture,
             icons::MOON,
-            "Mac display asleep",
-            "Mac connected, but the display is asleep",
-            Bottom::Button("Wake Mac", true, Command::Wake),
+            tr("Mac display asleep"),
+            tr("Mac connected, but the display is asleep"),
+            Bottom::Button(tr("Wake Mac"), true, Command::Wake),
         ),
         Center::ScreenOff { wake: false } => card(
             ui,
             picture,
             icons::MOON,
-            "Mac display asleep",
-            "Use the Mac’s keyboard, mouse or power button to wake it",
+            tr("Mac display asleep"),
+            tr("Use the Mac’s keyboard, mouse or power button to wake it"),
             Bottom::None,
         ),
         Center::Silent(wake) => card(
             ui,
             picture,
             icons::POWER,
-            "Mac is not responding",
-            "No video or Bluetooth connection. Press the Mac’s power button to reconnect.",
+            tr("Mac is not responding"),
+            tr("No video or Bluetooth connection. Press the Mac’s power button to reconnect."),
             match wake {
-                Wake::Button => Bottom::Button("Try waking Mac", false, Command::Wake),
-                Wake::Busy => Bottom::Busy("Connecting…"),
+                Wake::Button => Bottom::Button(tr("Try waking Mac"), false, Command::Wake),
+                Wake::Busy => Bottom::Busy(tr("Connecting…")),
                 Wake::None => Bottom::None,
             },
         ),
@@ -121,9 +122,9 @@ pub fn show(ui: &mut Ui, picture: Rect, center: &Center) -> Shown {
             ui,
             picture,
             icons::PLUG,
-            "Capture card disconnected",
-            "Plug the capture card into USB to start video",
-            if *mac { Bottom::Note("Mac connected. Keyboard and mouse are available.") } else { Bottom::None },
+            tr("Capture card disconnected"),
+            tr("Plug the capture card into USB to start video"),
+            if *mac { Bottom::Note(tr("Mac connected. Keyboard and mouse are available.")) } else { Bottom::None },
         ),
     }
 }
@@ -194,8 +195,8 @@ fn card(ui: &mut Ui, picture: Rect, icon: &str, title: &str, text: &str, bottom:
 /// Label the frozen frame below banners so it does not look like a stalled Mac.
 pub fn paused(ui: &Ui, picture: Rect, top: f32) {
     let mut job = LayoutJob::default();
-    job.append("Paused", 0.0, TextFormat::simple(theme::bold(theme::SMALL), Color32::WHITE));
-    job.append("— window out of focus", 5.0, TextFormat::simple(theme::body(theme::SMALL), theme::TEXT_DIM));
+    job.append(tr("Paused"), 0.0, TextFormat::simple(theme::bold(theme::SMALL), Color32::WHITE));
+    job.append(tr("— window out of focus"), 5.0, TextFormat::simple(theme::body(theme::SMALL), theme::TEXT_DIM));
     let text = ui.painter().layout_job(job);
     let size = vec2(11.0 + 15.0 + 8.0 + text.size().x + 14.0, theme::BUTTON_HEIGHT);
     let rect = Rect::from_min_size(pos2(picture.center().x - size.x / 2.0, top + 14.0), size);
@@ -209,7 +210,7 @@ pub fn paused(ui: &Ui, picture: Rect, top: f32) {
 /// connections.
 pub fn closing(ui: &mut Ui, lock: bool) {
     let screen = ui.ctx().content_rect();
-    let text = if lock { "Locking the Mac and quitting bluekvm…" } else { "Quitting bluekvm…" };
+    let text = if lock { tr("Locking the Mac and quitting bluekvm…") } else { tr("Quitting bluekvm…") };
     // Paint on a dedicated top layer. An egui area would spend our only shutdown frame measuring itself.
     let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("closing"));
     let mut top = ui.new_child(UiBuilder::new().layer_id(layer).max_rect(screen));

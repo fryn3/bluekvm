@@ -1,5 +1,6 @@
 //! Convert typed device states to user-facing summaries, tooltips and log lines.
 
+use crate::i18n::{message, tr};
 use std::fmt;
 use std::time::Instant;
 
@@ -25,10 +26,10 @@ fn clock(at: Instant) -> String {
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
-            Why::Dropped => "Mac asleep, off or out of range",
-            Why::NoAnswer => "Mac is not responding. It may be asleep, off or out of range",
-            Why::Refused => "Mac refused the connection",
-            Why::Denied => "Mac denied access. The pairing may have been removed",
+            Why::Dropped => tr("Mac asleep, off or out of range"),
+            Why::NoAnswer => tr("Mac is not responding. It may be asleep, off or out of range"),
+            Why::Refused => tr("Mac refused the connection"),
+            Why::Denied => tr("Mac denied access. The pairing may have been removed"),
             Why::Os(text) => text,
         })
     }
@@ -36,14 +37,12 @@ impl fmt::Display for Why {
 
 impl fmt::Display for Unpaired {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let laptop = if cfg!(windows) { "Windows" } else { "Laptop" };
+        let laptop = if cfg!(windows) { "Windows" } else { tr("Laptop") };
         match self {
-            Unpaired::ByMac => write!(f, "Mac removed the pairing. Pair again"),
-            Unpaired::ByLaptop => write!(f, "{laptop} forgot this Mac. Pair again"),
-            Unpaired::AsComputer => {
-                write!(f, "Paired as a computer. Pair again as a keyboard")
-            }
-            Unpaired::Unrecognized => write!(f, "Mac disconnects immediately. Pair again"),
+            Unpaired::ByMac => f.write_str(tr("Mac removed the pairing. Pair again")),
+            Unpaired::ByLaptop => f.write_str(&message("{0} forgot this Mac. Pair again", &[&laptop])),
+            Unpaired::AsComputer => f.write_str(tr("Paired as a computer. Pair again as a keyboard")),
+            Unpaired::Unrecognized => f.write_str(tr("Mac disconnects immediately. Pair again")),
         }
     }
 }
@@ -51,25 +50,19 @@ impl fmt::Display for Unpaired {
 impl fmt::Display for Pairing {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            Pairing::Password => f.write_str("waiting for administrator password"),
+            Pairing::Password => f.write_str(tr("waiting for administrator password")),
             Pairing::Step(line) => f.write_str(line),
-            Pairing::Forgetting => f.write_str("Windows is forgetting the previous Mac…"),
-            Pairing::NotForgotten(result) => write!(
-                f,
-                "Windows could not forget the previous Mac ({result}). Remove it in Settings → Bluetooth & devices"
-            ),
+            Pairing::Forgetting => f.write_str(tr("Windows is forgetting the previous Mac…")),
+            Pairing::NotForgotten(result) => f.write_str(&message("Windows could not forget the previous Mac ({0}). Remove it in Settings → Bluetooth & devices", &[&result])),
             Pairing::Waiting if cfg!(windows) => {
-                f.write_str("On the Mac, open System Settings → Bluetooth and click Connect next to Bluetooth Device")
+                f.write_str(tr("On the Mac, open System Settings → Bluetooth and click Connect next to Bluetooth Device"))
             }
             Pairing::Waiting => {
-                f.write_str("On the Mac, open System Settings → Bluetooth and click Connect next to this laptop")
+                f.write_str(tr("On the Mac, open System Settings → Bluetooth and click Connect next to this laptop"))
             }
-            Pairing::Passkey => f.write_str("Enter the six-digit code from the Mac in bluekvm"),
-            Pairing::Confirm(code) => write!(f, "Confirm on the Mac if the code matches {code:06}"),
-            Pairing::AsComputer(name) => write!(
-                f,
-                "{name} paired as a computer. If input does not work, close Bluetooth & devices in Windows Settings and pair again."
-            ),
+            Pairing::Passkey => f.write_str(tr("Enter the six-digit code from the Mac in bluekvm")),
+            Pairing::Confirm(code) => f.write_str(&message("Confirm on the Mac if the code matches {0}", &[&format_args!("{:06}",code)])),
+            Pairing::AsComputer(name) => f.write_str(&message("{0} paired as a computer. If input does not work, close Bluetooth & devices in Windows Settings and pair again.", &[&name])),
         }
     }
 }
@@ -78,36 +71,36 @@ impl fmt::Display for Pairing {
 impl fmt::Display for LinkState {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            LinkState::Connecting => f.write_str("connecting…"),
-            LinkState::Retrying { why, retry } => write!(f, "{why} · retrying in {retry} s"),
-            LinkState::Connected { since } => write!(f, "connected since {}", clock(*since)),
+            LinkState::Connecting => f.write_str(tr("connecting…")),
+            LinkState::Retrying { why, retry } => f.write_str(&message("{0} · retrying in {1} s", &[&why, &retry])),
+            LinkState::Connected { since } => f.write_str(&message("connected since {0}", &[&clock(*since)])),
             // Windows waits for the Mac.
             LinkState::Lost(Why::Dropped) if cfg!(windows) => {
-                f.write_str("disconnected. The Mac will reconnect when it wakes up")
+                f.write_str(tr("disconnected. The Mac will reconnect when it wakes up"))
             }
-            LinkState::Lost(_) if cfg!(windows) => f.write_str("waiting for Mac to wake and reconnect"),
-            LinkState::Lost(why @ Why::Denied) => write!(f, "disconnected. {why}. Pair again"),
+            LinkState::Lost(_) if cfg!(windows) => f.write_str(tr("waiting for Mac to wake and reconnect")),
+            LinkState::Lost(why @ Why::Denied) => f.write_str(&message("disconnected. {0}. Pair again", &[&why])),
             LinkState::Lost(why) => {
-                write!(f, "disconnected. {why}. Click Reconnect or click the video in Control mode")
+                f.write_str(&message("disconnected. {0}. Click Reconnect or click the video in Control mode", &[&why]))
             }
             LinkState::BluetoothOff(radio) => {
-                f.write_str("Bluetooth is off")?;
+                f.write_str(tr("Bluetooth is off"))?;
                 match radio {
                     Radio::Off => Ok(()),
-                    Radio::Blocked => f.write_str(" in system settings"),
-                    Radio::Switch => f.write_str(" at the hardware switch"),
-                    Radio::Denied => write!(f, " — turn it on {SYSTEM_BLUETOOTH}"),
-                    Radio::TurningOn => f.write_str(" — turning on…"),
+                    Radio::Blocked => f.write_str(tr(" in system settings")),
+                    Radio::Switch => f.write_str(tr(" at the hardware switch")),
+                    Radio::Denied => f.write_str(&message(" — turn it on {0}", &[&tr(SYSTEM_BLUETOOTH)])),
+                    Radio::TurningOn => f.write_str(tr(" — turning on…")),
                 }
             }
-            LinkState::NoAdapter => f.write_str("no Bluetooth adapter"),
-            LinkState::Unsupported => f.write_str("Bluetooth adapter does not support BLE peripheral mode"),
-            LinkState::NotPaired if cfg!(windows) => f.write_str("not paired. Choose Pair again… in the menu"),
-            LinkState::NotPaired => f.write_str("not paired. Choose Pair again… or run bluekvm pair"),
+            LinkState::NoAdapter => f.write_str(tr("no Bluetooth adapter")),
+            LinkState::Unsupported => f.write_str(tr("Bluetooth adapter does not support BLE peripheral mode")),
+            LinkState::NotPaired if cfg!(windows) => f.write_str(tr("not paired. Choose Pair again… in the menu")),
+            LinkState::NotPaired => f.write_str(tr("not paired. Choose Pair again… or run bluekvm pair")),
             LinkState::Unpaired(why) => write!(f, "{why}"),
-            LinkState::Pairing(step) => write!(f, "pairing · {step}"),
-            LinkState::Error(text) => write!(f, "Bluetooth error: {text} — retrying"),
-            LinkState::Disabled => f.write_str("Input disabled (--no-bt)"),
+            LinkState::Pairing(step) => f.write_str(&message("pairing · {0}", &[&step])),
+            LinkState::Error(text) => f.write_str(&message("Bluetooth error: {0} — retrying", &[&text])),
+            LinkState::Disabled => f.write_str(tr("Input disabled (--no-bt)")),
         }
     }
 }
@@ -121,15 +114,17 @@ impl fmt::Display for Format {
 impl fmt::Display for VideoState {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            VideoState::Starting => f.write_str("starting…"),
+            VideoState::Starting => f.write_str(tr("starting…")),
             VideoState::Running(format) => write!(f, "{format}"),
-            VideoState::ScreenOff => f.write_str("Mac display asleep. The capture card is showing its no-signal frame"),
-            VideoState::NoSignal => f.write_str("no signal"),
-            VideoState::Unplugged => f.write_str("capture card disconnected"),
-            VideoState::Busy => f.write_str("capture card in use. Close the other app"),
-            VideoState::Stalled => f.write_str("no frames received. Reopening capture card"),
-            VideoState::NoMjpeg(fourcc) if fourcc.is_empty() => f.write_str("capture card does not support MJPEG"),
-            VideoState::NoMjpeg(fourcc) => write!(f, "capture card only offers {fourcc}, not MJPEG"),
+            VideoState::ScreenOff => {
+                f.write_str(tr("Mac display asleep. The capture card is showing its no-signal frame"))
+            }
+            VideoState::NoSignal => f.write_str(tr("no signal")),
+            VideoState::Unplugged => f.write_str(tr("capture card disconnected")),
+            VideoState::Busy => f.write_str(tr("capture card in use. Close the other app")),
+            VideoState::Stalled => f.write_str(tr("no frames received. Reopening capture card")),
+            VideoState::NoMjpeg(fourcc) if fourcc.is_empty() => f.write_str(tr("capture card does not support MJPEG")),
+            VideoState::NoMjpeg(fourcc) => f.write_str(&message("capture card only offers {0}, not MJPEG", &[&fourcc])),
             VideoState::Failed(text) => f.write_str(text),
         }
     }
@@ -148,46 +143,46 @@ pub fn link_color(link: &LinkState) -> Color32 {
 /// Short connection status for the toolbar.
 fn short(link: &LinkState) -> String {
     match link {
-        LinkState::Connecting => "connecting…".into(),
-        LinkState::Retrying { retry, .. } => format!("offline · retrying in {retry} s"),
-        LinkState::Connected { .. } => "connected".into(),
-        LinkState::Lost(Why::NoAnswer) if cfg!(windows) => "waiting for Mac".into(),
-        LinkState::Lost(_) => "offline".into(),
-        LinkState::BluetoothOff(Radio::TurningOn) => "turning on Bluetooth…".into(),
-        LinkState::BluetoothOff(_) => "Bluetooth off".into(),
-        LinkState::NoAdapter => "no Bluetooth".into(),
-        LinkState::Unsupported => "incompatible adapter".into(),
-        LinkState::NotPaired => "not paired".into(),
-        LinkState::Unpaired(Unpaired::ByMac) => "Mac forgot this laptop".into(),
-        LinkState::Unpaired(Unpaired::ByLaptop) => "pairing removed".into(),
-        LinkState::Unpaired(Unpaired::AsComputer) => "paired as computer".into(),
-        LinkState::Unpaired(Unpaired::Unrecognized) => "laptop not recognized".into(),
-        LinkState::Pairing(Pairing::Password) => "pairing · administrator password".into(),
-        LinkState::Pairing(Pairing::Step(line)) => format!("pairing · {line}"),
-        LinkState::Pairing(Pairing::Passkey) => "pairing · enter the Mac code".into(),
-        LinkState::Pairing(Pairing::Confirm(code)) => format!("pairing · code {code:06}"),
-        LinkState::Pairing(Pairing::Forgetting) => "pairing · removing previous Mac".into(),
-        LinkState::Pairing(Pairing::NotForgotten(_)) => "pairing · previous Mac still paired".into(),
-        LinkState::Pairing(Pairing::Waiting) => "pairing · waiting for Mac".into(),
-        LinkState::Pairing(Pairing::AsComputer(_)) => "pairing · paired as computer".into(),
-        LinkState::Error(_) => "Bluetooth error".into(),
-        LinkState::Disabled => "video only".into(),
+        LinkState::Connecting => tr("connecting…").into(),
+        LinkState::Retrying { retry, .. } => message("offline · retrying in {0} s", &[&retry]),
+        LinkState::Connected { .. } => tr("connected").into(),
+        LinkState::Lost(Why::NoAnswer) if cfg!(windows) => tr("waiting for Mac").into(),
+        LinkState::Lost(_) => tr("offline").into(),
+        LinkState::BluetoothOff(Radio::TurningOn) => tr("turning on Bluetooth…").into(),
+        LinkState::BluetoothOff(_) => tr("Bluetooth off").into(),
+        LinkState::NoAdapter => tr("no Bluetooth").into(),
+        LinkState::Unsupported => tr("incompatible adapter").into(),
+        LinkState::NotPaired => tr("not paired").into(),
+        LinkState::Unpaired(Unpaired::ByMac) => tr("Mac forgot this laptop").into(),
+        LinkState::Unpaired(Unpaired::ByLaptop) => tr("pairing removed").into(),
+        LinkState::Unpaired(Unpaired::AsComputer) => tr("paired as computer").into(),
+        LinkState::Unpaired(Unpaired::Unrecognized) => tr("laptop not recognized").into(),
+        LinkState::Pairing(Pairing::Password) => tr("pairing · administrator password").into(),
+        LinkState::Pairing(Pairing::Step(line)) => message("pairing · {0}", &[&line]),
+        LinkState::Pairing(Pairing::Passkey) => tr("pairing · enter the Mac code").into(),
+        LinkState::Pairing(Pairing::Confirm(code)) => message("pairing · code {0}", &[&format_args!("{:06}", code)]),
+        LinkState::Pairing(Pairing::Forgetting) => tr("pairing · removing previous Mac").into(),
+        LinkState::Pairing(Pairing::NotForgotten(_)) => tr("pairing · previous Mac still paired").into(),
+        LinkState::Pairing(Pairing::Waiting) => tr("pairing · waiting for Mac").into(),
+        LinkState::Pairing(Pairing::AsComputer(_)) => tr("pairing · paired as computer").into(),
+        LinkState::Error(_) => tr("Bluetooth error").into(),
+        LinkState::Disabled => tr("video only").into(),
     }
 }
 
 /// Short video status and capture health.
 fn video_short(video: &VideoState, paused: bool) -> (String, bool) {
     match video {
-        VideoState::Running(_) if paused => ("paused".into(), true),
+        VideoState::Running(_) if paused => (tr("paused").into(), true),
         VideoState::Running(format) => (format.to_string(), true),
-        VideoState::Starting => ("starting video…".into(), true),
-        VideoState::ScreenOff => ("display asleep".into(), false),
-        VideoState::NoSignal => ("no signal".into(), false),
-        VideoState::Unplugged => ("no capture card".into(), false),
-        VideoState::Busy => ("capture card busy".into(), false),
-        VideoState::Stalled => ("no frames received".into(), false),
-        VideoState::NoMjpeg(_) => ("capture card does not support MJPEG".into(), false),
-        VideoState::Failed(_) => ("capture error".into(), false),
+        VideoState::Starting => (tr("starting video…").into(), true),
+        VideoState::ScreenOff => (tr("display asleep").into(), false),
+        VideoState::NoSignal => (tr("no signal").into(), false),
+        VideoState::Unplugged => (tr("no capture card").into(), false),
+        VideoState::Busy => (tr("capture card busy").into(), false),
+        VideoState::Stalled => (tr("no frames received").into(), false),
+        VideoState::NoMjpeg(_) => (tr("capture card does not support MJPEG").into(), false),
+        VideoState::Failed(_) => (tr("capture error").into(), false),
     }
 }
 
@@ -217,13 +212,13 @@ pub fn header(f: &Facts) -> Line {
     let busy = matches!(f.link, LinkState::Connecting | LinkState::BluetoothOff(Radio::TurningOn));
     let line = |text, color| Line { text, dot, color, busy };
     if f.control && f.link.connected() {
-        return line(format!("control · {} to return", f.release_name), theme::ACCENT_TEXT);
+        return line(message("control · {0} to return", &[&f.release_name]), theme::ACCENT_TEXT);
     }
     let (video, ok) = video_short(f.video, f.paused);
     let video_color = if ok { theme::TEXT_DIM } else { theme::WARNING_TEXT };
     match f.link {
-        LinkState::Connected { .. } => line(format!("connected · {video}"), video_color),
-        LinkState::Disabled => line(format!("video only · {video}"), video_color),
+        LinkState::Connected { .. } => line(message("connected · {0}", &[&video]), video_color),
+        LinkState::Disabled => line(message("video only · {0}", &[&video]), video_color),
         link if dot == theme::ERROR => line(short(link), theme::ERROR_TEXT),
         link => line(short(link), theme::WARNING_TEXT),
     }
@@ -232,19 +227,19 @@ pub fn header(f: &Facts) -> Line {
 /// Tooltip and report rows with optional indicator colors.
 pub fn lines(f: &Facts) -> Vec<(String, Option<Color32>)> {
     let running = matches!(f.video, VideoState::Running(_));
-    let video = if running && f.paused { "paused while out of focus".into() } else { f.video.to_string() };
+    let video = if running && f.paused { tr("paused while out of focus").into() } else { f.video.to_string() };
     vec![
-        (format!("Mac: {}", f.link), Some(link_color(f.link))),
-        (format!("Video: {video}"), Some(if running { theme::SUCCESS } else { theme::WARNING })),
+        (message("Mac: {0}", &[&f.link]), Some(link_color(f.link))),
+        (message("Video: {0}", &[&video]), Some(if running { theme::SUCCESS } else { theme::WARNING })),
         match f.audio {
-            AudioState::Failed => ("Audio: failed to start. See log.".into(), Some(theme::WARNING)),
-            AudioState::Off => ("Audio: off".into(), None),
-            AudioState::On => ("Audio: on".into(), Some(theme::SUCCESS)),
+            AudioState::Failed => (tr("Audio: failed to start. See log.").into(), Some(theme::WARNING)),
+            AudioState::Off => (tr("Audio: off").into(), None),
+            AudioState::On => (tr("Audio: on").into(), Some(theme::SUCCESS)),
         },
         if f.control {
-            (format!("Control — press {} to return to View", f.release_name), None)
+            (message("Control — press {0} to return to View", &[&f.release_name]), None)
         } else {
-            (format!("View — click the video or press {} to control the Mac", f.release_name), None)
+            (message("View — click the video or press {0} to control the Mac", &[&f.release_name]), None)
         },
     ]
 }

@@ -8,6 +8,7 @@
 //! watches the video, link and session state. A worker handles screenshots. The compact preview reuses this
 //! window.
 
+use crate::i18n::{message, tr};
 use std::collections::VecDeque;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -573,6 +574,7 @@ impl App {
         device: String,
         audio_source: String,
     ) -> Result<App, String> {
+        crate::i18n::select(opts.language);
         #[cfg(windows)]
         crate::win::prepare_process();
         sdl3::hint::set("SDL_APP_ID", "bluekvm");
@@ -842,7 +844,7 @@ impl App {
             }
             let lines = if self.opts.metrics {
                 let lines = self.metrics.as_ref().map(Metrics::lines).unwrap_or_default();
-                if lines.is_empty() { vec!["Measuring…".to_string()] } else { lines }
+                if lines.is_empty() { vec![tr("Measuring…").to_string()] } else { lines }
             } else {
                 Vec::new()
             };
@@ -1048,7 +1050,7 @@ impl App {
         if link != self.link_state {
             if link.connected() && !self.link_state.connected() {
                 if self.lost_banner && !self.control {
-                    self.toasts.push("link", "Mac reconnected");
+                    self.toasts.push("link", tr("Mac reconnected"));
                 }
                 if self.wake_pending.take().is_some_and(|at| at.elapsed() < WAKE_WAIT) {
                     self.press_wake_key();
@@ -1116,7 +1118,7 @@ impl App {
             center: center.as_ref(),
             mute: self.opts.mute,
             hovered: self.mini_hover,
-            hint: self.mini_hint.map(|_| mini::ON_TOP_HINT),
+            hint: self.mini_hint.map(|_| tr(mini::ON_TOP_HINT)),
             on_top_by_hand: self.wayland(),
         });
         let running = matches!(self.video_state, VideoState::Running(_));
@@ -1292,13 +1294,13 @@ impl App {
                 // Reuse the shortcut hint in a persistent dialog.
                 Some(Dialog::Shortcuts) => {
                     let width = shortcuts::WIDTH;
-                    let shown = ui::dialog::show(ui.ctx(), "shortcuts", "Keyboard shortcuts", width, |ui| {
+                    let shown = ui::dialog::show(ui.ctx(), "shortcuts", tr("Keyboard shortcuts"), width, |ui| {
                         shortcuts::show(ui, &keys, false)
                     });
                     Some(shown.close)
                 }
                 Some(Dialog::About) => {
-                    Some(ui::dialog::show(ui.ctx(), "about", "About bluekvm", 460.0, header::about).close)
+                    Some(ui::dialog::show(ui.ctx(), "about", tr("About bluekvm"), 460.0, header::about).close)
                 }
                 None => None,
             };
@@ -1364,7 +1366,7 @@ impl App {
                 }
                 self.set_fullscreen(on);
                 if on && !self.control && !self.opts.pin_header {
-                    self.toasts.push("fullscreen", "Full screen — move to the top edge for controls");
+                    self.toasts.push("fullscreen", tr("Full screen — move to the top edge for controls"));
                 }
             }
             // Wait for SDL to confirm maximization or restoration.
@@ -1380,9 +1382,9 @@ impl App {
                 self.opts.mute = !on;
                 self.change("mute");
                 let text = match self.audio.state() {
-                    crate::audio::AudioState::On => "Mac audio on",
-                    crate::audio::AudioState::Off => "Mac audio muted",
-                    crate::audio::AudioState::Failed => "Mac audio failed to start. See log.",
+                    crate::audio::AudioState::On => tr("Mac audio on"),
+                    crate::audio::AudioState::Off => tr("Mac audio muted"),
+                    crate::audio::AudioState::Failed => tr("Mac audio failed to start. See log."),
                 };
                 if self.dialog.is_none() {
                     self.toasts.push("sound", text);
@@ -1602,12 +1604,12 @@ impl App {
             (self.revealed, self.hide_at) = (false, None);
             self.glow_since = Some(Instant::now());
             self.toasts.clear();
-            self.toasts.push("mode", format!("Controlling Mac — press {} to return", self.release_name));
+            self.toasts.push("mode", message("Controlling Mac — press {0} to return", &[&self.release_name]));
         } else {
             self.glow_since = None;
             self.toasts.clear();
             if self.focused {
-                self.toasts.push("mode", "View — keyboard and mouse back on laptop");
+                self.toasts.push("mode", tr("View — keyboard and mouse back on laptop"));
             }
         }
         self.sync_text_input(); // Stop local text input while controlling the Mac.
@@ -1699,11 +1701,11 @@ impl App {
     /// Taskbar and task switcher title. Detailed status stays in the header.
     fn update_title(&mut self) {
         let title = if self.control {
-            format!("bluekvm — Control — {} to return", self.release_name)
+            message("bluekvm — Control — {0} to return", &[&self.release_name])
         } else if self.mini.is_some() {
-            "bluekvm — Mini window".to_string()
+            tr("bluekvm — Mini window").to_string()
         } else {
-            "bluekvm — View".to_string()
+            tr("bluekvm — View").to_string()
         };
         if title != self.title {
             let _ = self.window.set_title(&title);
@@ -1850,6 +1852,10 @@ impl App {
             log::warn!("could not save setting: {e}"); // A failed save still leaves the current session updated.
         }
         match key {
+            "language" => {
+                crate::i18n::select(self.opts.language);
+                self.update_title();
+            }
             "release_key" => {
                 (self.release_scancode, self.release_name) = settings::release_key(self.opts.release_key);
                 self.host = HostKey::default(); // The previous switch key might still be held.
@@ -1916,7 +1922,7 @@ impl App {
             }
             Err(e) => {
                 log::warn!("could not open log folder with {program}: {e}");
-                self.toasts.push("folder", format!("Could not open folder with {program}: {e}"));
+                self.toasts.push("folder", message("Could not open folder with {0}: {1}", &[&program, &e]));
             }
         }
     }
@@ -2181,7 +2187,7 @@ impl App {
         self.kbd.release(usage);
         self.send(self.kbd.report());
         log::info!("wake Mac: pressing {name}");
-        self.toasts.push("wake", format!("Sent {name} to wake the Mac display"));
+        self.toasts.push("wake", message("Sent {0} to wake the Mac display", &[&name]));
     }
 
     /// Queue a macOS shortcut while connected.
@@ -2193,7 +2199,7 @@ impl App {
         }
         if !self.link.connected() {
             log::info!("Mac shortcut {key:?} skipped while disconnected");
-            self.toasts.push("mac-key", menu::OFFLINE);
+            self.toasts.push("mac-key", tr(menu::OFFLINE));
             return;
         }
         self.finish_chord();
@@ -2210,7 +2216,7 @@ impl App {
         let jpeg = matches!(self.video_state, VideoState::Running(_)).then(|| self.grabber.jpeg()).flatten();
         let Some(jpeg) = jpeg else {
             log::info!("screenshot unavailable without video");
-            self.toasts.push("snapshot", menu::NO_PICTURE);
+            self.toasts.push("snapshot", tr(menu::NO_PICTURE));
             return;
         };
         self.flash_since = Some(Instant::now());
@@ -2627,8 +2633,8 @@ impl App {
             _ if p.canceled => None,
             Some(Err(why)) => Some(Err(why)),
             // Exit 126 means a dismissed prompt and 127 means elevation failed.
-            None if code == 126 => Some(Err("pairing did not start. Administrator password required.".into())),
-            None if code == 127 => Some(Err("administrator access denied".into())),
+            None if code == 126 => Some(Err(tr("pairing did not start. Administrator password required.").into())),
+            None if code == 127 => Some(Err(tr("administrator access denied").into())),
             None => Some(Err(format!("bluekvm pair exited with code {code}"))),
         };
         self.restart_link();

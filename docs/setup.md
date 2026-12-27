@@ -10,11 +10,19 @@ controller once you can see the Mac. There is no server to install on macOS.
    capture a signal.
 2. Set the Mac's display to 1920 × 1080 at 60 Hz if available. For sound,
    select the HDMI output in macOS. Close other apps using the capture card.
-3. Build for your controller below. Run commands from the repository root.
-   The desktop build uses Rust 2024. Use current stable Rust via
-   [rustup](https://rustup.rs/) with Rust 1.95 or newer.
+3. Choose a [download](https://github.com/fryn3/bluekvm/releases/latest)
+   for your controller. You can also build from source with
+   [rustup](https://rustup.rs/) and stable Rust 1.95 or newer. Run build
+   commands from the repository root.
 
 ## Windows
+
+Run the x64 setup program and open **bluekvm** from the Start menu.
+The installer runs under your account. Close bluekvm before updating.
+The Windows installer has no Authenticode signature. The release page
+includes SHA-256 checksums for verifying your download.
+
+**Build from source** (optional)
 
 Use the MSVC toolchain, Visual Studio 2022 Build Tools with **Desktop development
 with C++** and the Windows SDK, CMake, and NASM. The installer also looks for
@@ -54,6 +62,17 @@ remove the existing pairing. Keep a separate input device for the Mac during set
 
 ## Linux
 
+On Ubuntu 24.04 x86-64, open the downloaded package in App Center or run
+the following command from your downloads directory.
+
+```bash
+sudo apt install ./bluekvm_0.5.0_amd64.deb
+```
+
+Then open **bluekvm** from the application launcher.
+
+**Build from source** (optional)
+
 These commands target a Debian or Ubuntu desktop with BlueZ, systemd, Wayland
 and a working Vulkan driver. Install the native build dependencies first.
 
@@ -73,8 +92,8 @@ window, install the amd64 Debian package.
 bluekvm
 ```
 
-The installer builds `cargo-packager` if needed, assembles a local `.deb`
-and uses `sudo apt` to install the binary, desktop entry and
+The installer builds the program, assembles a local `.deb` with
+`dpkg-deb` and uses `sudo apt` to install the binary, desktop entry and
 [polkit policy](../bluekvm/packaging/io.github.bluekvm.pair.policy).
 You can also run `./target/release/bluekvm pair` from a terminal without
 installing, followed by `./target/release/bluekvm`.

@@ -5,6 +5,7 @@
 //!
 //! Route actions and step changes through App::apply like other dialogs.
 
+use crate::i18n::{message, tr};
 use std::time::{Duration, Instant};
 
 use egui::{
@@ -61,10 +62,10 @@ impl Step {
     /// Rail title and subtitle.
     fn label(self) -> (&'static str, String) {
         match self {
-            Step::Check => ("Check", "video, audio, Bluetooth".into()),
-            Step::Pair => ("Pairing", "one time".into()),
-            Step::Keyboard => ("Keyboard", format!("type and {}", icons::COMMAND)),
-            Step::Done => ("Done", "switch key".into()),
+            Step::Check => (tr("Check"), tr("video, audio, Bluetooth").into()),
+            Step::Pair => (tr("Pairing"), tr("one time").into()),
+            Step::Keyboard => (tr("Keyboard"), message("type and {0}", &[&icons::COMMAND])),
+            Step::Done => (tr("Done"), tr("switch key").into()),
         }
     }
 
@@ -72,12 +73,16 @@ impl Step {
     fn heading(self) -> (&'static str, &'static str) {
         match self {
             Step::Check => (
-                "Check your devices",
-                "bluekvm looks for your capture card, audio input and Bluetooth adapter automatically.",
+                tr("Check your devices"),
+                tr("bluekvm looks for your capture card, audio input and Bluetooth adapter automatically."),
             ),
-            Step::Pair => ("Pair your Mac", "Pair once and the Mac will remember this laptop as a keyboard and mouse."),
-            Step::Keyboard => ("Keyboard", "Choose your keyboard type and modifier keys so shortcuts feel familiar."),
-            Step::Done => ("Done", "Learn how to switch control between your laptop and Mac."),
+            Step::Pair => {
+                (tr("Pair your Mac"), tr("Pair once and the Mac will remember this laptop as a keyboard and mouse."))
+            }
+            Step::Keyboard => {
+                (tr("Keyboard"), tr("Choose your keyboard type and modifier keys so shortcuts feel familiar."))
+            }
+            Step::Done => (tr("Done"), tr("Learn how to switch control between your laptop and Mac.")),
         }
     }
 }
@@ -150,9 +155,9 @@ impl State<'_> {
     /// Primary label and command.
     fn primary(&self) -> (&'static str, Command) {
         match self.step {
-            Step::Pair if !self.paired_ok() => ("Skip", Command::Open(Dialog::Setup(Step::Keyboard))),
-            Step::Done => ("Get started", Command::Close),
-            step => ("Next", Command::Open(Dialog::Setup(step.next().unwrap_or(Step::Done)))),
+            Step::Pair if !self.paired_ok() => (tr("Skip"), Command::Open(Dialog::Setup(Step::Keyboard))),
+            Step::Done => (tr("Get started"), Command::Close),
+            step => (tr("Next"), Command::Open(Dialog::Setup(step.next().unwrap_or(Step::Done)))),
         }
     }
 
@@ -190,7 +195,7 @@ pub fn show(ctx: &egui::Context, state: &State) -> dialog::Shown<Vec<Command>> {
                 .id_salt("setup-close")
                 .max_rect(Rect::from_min_size(at, Vec2::splat(theme::BUTTON_HEIGHT))),
         );
-        let close = close_ui.add(IconButton::new(icons::X)).on_hover_text("Close — Esc");
+        let close = close_ui.add(IconButton::new(icons::X)).on_hover_text(tr("Close — Esc"));
         let enter = ui.input(|i| i.key_pressed(Key::Enter)) && ui.memory(|m| m.focused().is_none());
         if enter && commands.is_empty() {
             commands.extend(state.enter());
@@ -213,7 +218,7 @@ fn rail(ui: &mut Ui, rect: Rect, state: &State, commands: &mut Vec<Command>) {
     let x = logo.right() + 11.0;
     let painter = ui.painter();
     painter.text(pos2(x, logo.top() + 1.0), Align2::LEFT_TOP, "bluekvm", theme::bold(16.0), theme::TEXT);
-    let what = if state.first_run { "first run" } else { "pairing and keyboard" };
+    let what = if state.first_run { tr("first run") } else { tr("pairing and keyboard") };
     painter.text(pos2(x, logo.bottom()), Align2::LEFT_BOTTOM, what, theme::body(12.0), theme::TEXT_FAINT);
     let mut y = logo.bottom() + 30.0;
     for (n, step) in Step::ALL.into_iter().enumerate() {
@@ -253,7 +258,7 @@ fn rail(ui: &mut Ui, rect: Rect, state: &State, commands: &mut Vec<Command>) {
         painter.text(at - vec2(0.0, 1.5), Align2::LEFT_BOTTOM, title, theme::bold(14.0), color);
         painter.text(at + vec2(0.0, 1.5), Align2::LEFT_TOP, hint, theme::body(12.0), theme::TEXT_FAINT);
     }
-    let note = "The Mac sees a Bluetooth keyboard and mouse. No software installation is required.";
+    let note = tr("The Mac sees a Bluetooth keyboard and mouse. No software installation is required.");
     let note = ui.painter().layout(note.into(), theme::body(12.5), theme::TEXT_FAINT, rect.width() - 48.0);
     let top = rect.bottom() - 22.0 - note.size().y;
     if top - 14.0 > y {
@@ -276,7 +281,7 @@ fn page(ui: &mut Ui, rect: Rect, state: &State, narrow: bool, commands: &mut Vec
     let mut y = inner.top();
     if narrow {
         // Show a step number when the rail is hidden.
-        let n = format!("Step {} of {}", state.step.index() + 1, Step::ALL.len());
+        let n = message("Step {0} of {1}", &[&(state.step.index() + 1), &Step::ALL.len()]);
         let caption = painter.layout_no_wrap(n, theme::body(12.0), theme::TEXT_FAINT);
         y += caption.size().y + 4.0;
         painter.galley(inner.min, caption, theme::TEXT_FAINT);
@@ -312,7 +317,7 @@ fn page(ui: &mut Ui, rect: Rect, state: &State, narrow: bool, commands: &mut Vec
 /// Use the Back button position for the log location on the first page.
 fn buttons(ui: &mut Ui, rect: Rect, state: &State, commands: &mut Vec<Command>) {
     let (label, command) = state.primary();
-    let label = if state.step == Step::Done { label.to_string() } else { format!("{label} →") };
+    let label = if state.step == Step::Done { label.to_string() } else { message("{0} →", &[&label]) };
     let next = Button::new(&label).suggested().width(150.0);
     let width = button_width(ui, &label, false).max(150.0);
     let at = Rect::from_min_size(pos2(rect.right() - width, rect.top()), vec2(width, rect.height()));
@@ -321,13 +326,13 @@ fn buttons(ui: &mut Ui, rect: Rect, state: &State, commands: &mut Vec<Command>) 
     }
     match state.step.prev() {
         Some(prev) => {
-            let back = Rect::from_min_size(rect.min, vec2(button_width(ui, "Back", true), rect.height()));
-            if ui.put(back, Button::new("Back").icon(icons::ARROW_LEFT)).clicked() {
+            let back = Rect::from_min_size(rect.min, vec2(button_width(ui, tr("Back"), true), rect.height()));
+            if ui.put(back, Button::new(tr("Back")).icon(icons::ARROW_LEFT)).clicked() {
                 commands.push(Command::Open(Dialog::Setup(prev)));
             }
         }
         None => {
-            let text = format!("For troubleshooting, check the log at {}", state.folder);
+            let text = message("For troubleshooting, check the log at {0}", &[&state.folder]);
             let galley = ui.painter().layout(text, theme::body(13.0), theme::TEXT_FAINT, rect.width() - width - 16.0);
             let at = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
             ui.painter().galley(at, galley, theme::TEXT_FAINT);
@@ -388,35 +393,36 @@ impl Check {
 
 /// Capture availability and signal format.
 fn video_check(state: &State) -> Check {
-    let card = state.card.unwrap_or("Capture card");
+    let card = state.card.unwrap_or(tr("Capture card"));
     let found = match state.video {
         VideoState::Running(format) => (format!("{card} · {format}"), Mark::Ok),
-        VideoState::Starting => ("Looking for a capture card…".into(), Mark::Wait),
+        VideoState::Starting => (tr("Looking for a capture card…").into(), Mark::Wait),
         VideoState::Unplugged => {
-            ("Connect the capture card to USB. Detection will resume automatically.".into(), Mark::Wait)
+            (tr("Connect the capture card to USB. Detection will resume automatically.").into(), Mark::Wait)
         }
-        VideoState::ScreenOff => (format!("{card} connected. The Mac display is asleep."), Mark::Ok),
-        VideoState::NoSignal => (format!("{card} connected. Check Mac power and the HDMI cable."), Mark::Wait),
-        VideoState::Busy => {
-            ("Close the other app using this capture card. Detection will resume automatically.".into(), Mark::Problem)
-        }
-        VideoState::Stalled => ("No frames received. Reopening capture card…".into(), Mark::Wait),
+        VideoState::ScreenOff => (message("{0} connected. The Mac display is asleep.", &[&card]), Mark::Ok),
+        VideoState::NoSignal => (message("{0} connected. Check Mac power and the HDMI cable.", &[&card]), Mark::Wait),
+        VideoState::Busy => (
+            tr("Close the other app using this capture card. Detection will resume automatically.").into(),
+            Mark::Problem,
+        ),
+        VideoState::Stalled => (tr("No frames received. Reopening capture card…").into(), Mark::Wait),
         other => (other.to_string(), Mark::Problem),
     };
-    Check::new(icons::MONITOR, "Mac video", found)
+    Check::new(icons::MONITOR, tr("Mac video"), found)
 }
 
 /// Audio playback status.
 fn audio_check(state: &State) -> Check {
-    let check = |found| Check::new(icons::VOLUME_2, "Mac audio", found);
+    let check = |found| Check::new(icons::VOLUME_2, tr("Mac audio"), found);
     match state.audio {
         AudioState::On if *state.video == VideoState::Unplugged => {
-            check(("Available when the capture card is connected".into(), Mark::Todo))
+            check((tr("Available when the capture card is connected").into(), Mark::Todo))
         }
-        AudioState::On => check(("Capture card → laptop speakers".into(), Mark::Ok)),
-        AudioState::Off => check(("Off. Enable to hear the Mac through the laptop.".into(), Mark::Todo))
-            .button("Enable", Command::Sound(true)),
-        AudioState::Failed => check(("Could not start audio. See log.".into(), Mark::Problem)),
+        AudioState::On => check((tr("Capture card → laptop speakers").into(), Mark::Ok)),
+        AudioState::Off => check((tr("Off. Enable to hear the Mac through the laptop.").into(), Mark::Todo))
+            .button(tr("Enable"), Command::Sound(true)),
+        AudioState::Failed => check((tr("Could not start audio. See log.").into(), Mark::Problem)),
     }
 }
 
@@ -424,26 +430,28 @@ fn audio_check(state: &State) -> Check {
 fn bluetooth_check(state: &State) -> Check {
     let check = |detail: String, mark| Check::new(icons::BLUETOOTH, "Bluetooth", (detail, mark));
     let on = if cfg!(windows) {
-        "On · BLE keyboard supported".to_string()
+        tr("On · BLE keyboard supported").to_string()
     } else {
-        format!("On · Look for “{}” on the Mac", state.node)
+        message("On · Look for “{0}” on the Mac", &[&state.node])
     };
     match state.link {
-        LinkState::Disabled => check("Video only (--no-bt)".into(), Mark::Todo),
+        LinkState::Disabled => check(tr("Video only (--no-bt)").into(), Mark::Todo),
         LinkState::NoAdapter => {
-            check("No Bluetooth adapter. Video is available without control.".into(), Mark::Problem)
+            check(tr("No Bluetooth adapter. Video is available without control.").into(), Mark::Problem)
         }
         LinkState::Unsupported => check(LinkState::Unsupported.to_string(), Mark::Problem),
-        LinkState::BluetoothOff(Radio::TurningOn) => check("Turning on…".into(), Mark::Wait),
+        LinkState::BluetoothOff(Radio::TurningOn) => check(tr("Turning on…").into(), Mark::Wait),
         LinkState::BluetoothOff(Radio::Off | Radio::Blocked) => {
-            check("Off".into(), Mark::Problem).button("Enable", Command::BluetoothOn)
+            check(tr("Off").into(), Mark::Problem).button(tr("Enable"), Command::BluetoothOn)
         }
         LinkState::BluetoothOff(Radio::Switch) => {
-            check("Use the switch or key on your laptop to turn Bluetooth on".into(), Mark::Problem)
+            check(tr("Use the switch or key on your laptop to turn Bluetooth on").into(), Mark::Problem)
         }
-        LinkState::BluetoothOff(Radio::Denied) => check(format!("Off. Turn it on {SYSTEM_BLUETOOTH}"), Mark::Problem),
-        LinkState::Error(text) => check(format!("Error: {text} — retrying"), Mark::Wait),
-        LinkState::Connecting if !state.paired => check("Checking…".into(), Mark::Wait),
+        LinkState::BluetoothOff(Radio::Denied) => {
+            check(message("Off. Turn it on {0}", &[&tr(SYSTEM_BLUETOOTH)]), Mark::Problem)
+        }
+        LinkState::Error(text) => check(message("Error: {0} — retrying", &[&text]), Mark::Wait),
+        LinkState::Connecting if !state.paired => check(tr("Checking…").into(), Mark::Wait),
         _ => check(on, Mark::Ok),
     }
 }
@@ -451,16 +459,16 @@ fn bluetooth_check(state: &State) -> Check {
 /// Pairing and connection status.
 fn mac_check(state: &State) -> Check {
     let mac = state.mac;
-    let todo = || ("Not paired yet. Pair in the next step.".to_string(), Mark::Todo);
+    let todo = || (tr("Not paired yet. Pair in the next step.").to_string(), Mark::Todo);
     let found = match state.link {
-        LinkState::Connected { .. } => (format!("{mac} · connected"), Mark::Ok),
-        LinkState::Pairing(_) => ("Pairing in progress. Continue to the next step.".into(), Mark::Wait),
-        LinkState::Disabled => ("Input disabled (--no-bt)".into(), Mark::Todo),
+        LinkState::Connected { .. } => (message("{0} · connected", &[&mac]), Mark::Ok),
+        LinkState::Pairing(_) => (tr("Pairing in progress. Continue to the next step.").into(), Mark::Wait),
+        LinkState::Disabled => (tr("Input disabled (--no-bt)").into(), Mark::Todo),
         LinkState::Unpaired(why) => (why.to_string(), Mark::Problem),
         LinkState::NotPaired => todo(),
         _ if !state.paired => todo(),
-        LinkState::Connecting => (format!("{mac} · paired, connecting…"), Mark::Wait),
-        _ => (format!("{mac} · paired, currently offline"), Mark::Wait),
+        LinkState::Connecting => (message("{0} · paired, connecting…", &[&mac]), Mark::Wait),
+        _ => (message("{0} · paired, currently offline", &[&mac]), Mark::Wait),
     };
     Check::new(icons::HARD_DRIVE, "Mac", found)
 }
@@ -468,6 +476,7 @@ fn mac_check(state: &State) -> Check {
 /// List all four device checks.
 fn check(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     ui.spacing_mut().item_spacing.y = 10.0;
+    super::language::picker(ui, commands);
     let rows = [video_check(state), audio_check(state), bluetooth_check(state), mac_check(state)];
     for (n, row) in rows.iter().enumerate() {
         let thumbnail = if n == 0 && row.mark == Mark::Ok { state.thumbnail } else { None };
@@ -478,7 +487,9 @@ fn check(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     if !matches!(state.video, VideoState::Running(_) | VideoState::ScreenOff) {
         text(
             ui,
-            "You can continue without video. Keyboard and mouse use Bluetooth. Video starts when you plug in the capture card.",
+            tr(
+                "You can continue without video. Keyboard and mouse use Bluetooth. Video starts when you plug in the capture card.",
+            ),
             13.0,
             theme::TEXT_DIM,
         );
@@ -494,7 +505,7 @@ fn mark_width(ui: &Ui, mark: Mark) -> f32 {
 }
 
 fn wait_label(ui: &Ui) -> std::sync::Arc<Galley> {
-    ui.painter().layout_no_wrap("waiting".into(), theme::body(12.5), theme::WARNING)
+    ui.painter().layout_no_wrap(tr("waiting").into(), theme::body(12.5), theme::WARNING)
 }
 
 fn paint_mark(ui: &Ui, mark: Mark, right: Pos2) {
@@ -592,7 +603,7 @@ fn pair(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
 fn pair_steps(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     let node = state.node;
     if state.pair.disabled {
-        text(ui, "Input is disabled. Restart bluekvm without --no-bt to pair the Mac.", 14.0, theme::STEP_TEXT);
+        text(ui, tr("Input is disabled. Restart bluekvm without --no-bt to pair the Mac."), 14.0, theme::STEP_TEXT);
         return;
     }
     if cfg!(windows) {
@@ -607,9 +618,9 @@ fn pair_steps(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     numbered(
         ui,
         &[
-            "On your Mac, open System Settings → Bluetooth.".into(),
-            format!("Click Start. Under Nearby Devices on the Mac, click Connect next to “{node}”."),
-            "If the Mac shows a six-digit code, enter it here.".into(),
+            tr("On your Mac, open System Settings → Bluetooth.").into(),
+            message("Click Start. Under Nearby Devices on the Mac, click Connect next to “{0}”.", &[&node]),
+            tr("If the Mac shows a six-digit code, enter it here.").into(),
         ],
     );
     linux_status(ui, state, commands);
@@ -637,10 +648,7 @@ fn forget_note(ui: &mut Ui, node: &str) {
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         widgets::icon(ui, icons::INFO, 16.0, theme::TEXT_FAINT);
-        let note = format!(
-            "Already paired? On the Mac, click {} next to “{node}” and select Forget This Device. bluekvm removes the old pairing on the laptop.",
-            icons::INFO
-        );
+        let note = message("Already paired? On the Mac, click {0} next to “{1}” and select Forget This Device. bluekvm removes the old pairing on the laptop.", &[&icons::INFO,&node]);
         text(ui, note, 12.5, theme::TEXT_FAINT);
     });
 }
@@ -695,45 +703,47 @@ fn linux_status(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     match state.link {
         LinkState::Pairing(Pairing::Passkey) => passkey(ui, commands),
         LinkState::Pairing(Pairing::Confirm(code)) => status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| {
-            text(ui, "Compare the pairing codes", 14.0, theme::STEP_TEXT);
+            text(ui, tr("Compare the pairing codes"), 14.0, theme::STEP_TEXT);
             let code = format!("{:03} {:03}", code / 1000, code % 1000);
             ui.add(Label::new(RichText::new(code).font(theme::mono(22.0)).color(Color32::WHITE)).selectable(false));
-            text(ui, "Confirm on the Mac if the codes match.", 12.5, theme::TEXT_FAINT);
+            text(ui, tr("Confirm on the Mac if the codes match."), 12.5, theme::TEXT_FAINT);
         }),
         LinkState::Pairing(Pairing::Password) => status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| {
             busy(
                 ui,
-                "Waiting for administrator password…",
-                "Pairing needs administrator access to Bluetooth HID ports. Enter your password once when prompted.",
+                tr("Waiting for administrator password…"),
+                tr(
+                    "Pairing needs administrator access to Bluetooth HID ports. Enter your password once when prompted.",
+                ),
             );
         }),
         LinkState::Pairing(Pairing::Waiting) => status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| {
-            let what = format!("Advertising keyboard “{}”. Waiting for Mac… {}", state.node, elapsed(p.since));
+            let what = message("Advertising keyboard “{0}”. Waiting for Mac… {1}", &[&state.node, &elapsed(p.since)]);
             let note = if p.with_code {
-                "Click Connect again on the Mac, then enter the six-digit code here."
+                tr("Click Connect again on the Mac, then enter the six-digit code here.")
             } else {
-                "If pairing fails, click Connect again on the Mac."
+                tr("If pairing fails, click Connect again on the Mac.")
             };
             busy(ui, &what, note);
             ui.ctx().request_repaint_after(Duration::from_millis(500));
             ui.add_space(10.0);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                if ui.add(Button::new("Cancel")).clicked() {
+                if ui.add(Button::new(tr("Cancel"))).clicked() {
                     commands.push(Command::StopPairing);
                 }
                 if !p.with_code {
-                    if ui.add(Button::new("Use code")).clicked() {
+                    if ui.add(Button::new(tr("Use code"))).clicked() {
                         commands.push(Command::PairWithCode);
                     }
-                    text(ui, "if the Mac requests a code or pairing fails", 12.5, theme::TEXT_FAINT);
+                    text(ui, tr("if the Mac requests a code or pairing fails"), 12.5, theme::TEXT_FAINT);
                 }
             });
         }),
         LinkState::Pairing(step) => status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| {
             busy(ui, &step.to_string(), "");
         }),
-        _ => status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| busy(ui, "Pairing…", "")),
+        _ => status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| busy(ui, tr("Pairing…"), "")),
     }
 }
 
@@ -742,12 +752,12 @@ fn pair_result(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     let p = &state.pair;
     // A successful command without a retained pairing is a failure.
     let forgotten = (p.result == Some(&Ok(())) && !state.paired_ok())
-        .then(|| "The laptop did not retain the pairing. Pair again.".to_string());
+        .then(|| tr("The laptop did not retain the pairing. Pair again.").to_string());
     if let Some(why) = forgotten.as_ref().or(p.result.and_then(|r| r.as_ref().err())) {
         status_frame(ui, theme::UNPAIRED_BOX, theme::ERROR_BANNER_EDGE, |ui| {
-            text(ui, format!("Pairing failed. {why}"), 14.0, theme::ERROR_BANNER_TEXT);
+            text(ui, message("Pairing failed. {0}", &[&why]), 14.0, theme::ERROR_BANNER_TEXT);
             ui.add_space(10.0);
-            if ui.add(Button::new("Try again").icon(icons::BLUETOOTH).suggested()).clicked() {
+            if ui.add(Button::new(tr("Try again")).icon(icons::BLUETOOTH).suggested()).clicked() {
                 commands.push(Command::Pair);
             }
         });
@@ -760,13 +770,13 @@ fn pair_result(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     ui.add_space(8.0);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 14.0;
-        if p.can && ui.add(Button::new("Start").icon(icons::BLUETOOTH).suggested().width(140.0)).clicked() {
+        if p.can && ui.add(Button::new(tr("Start")).icon(icons::BLUETOOTH).suggested().width(140.0)).clicked() {
             commands.push(Command::Pair);
         }
         let note = if cfg!(windows) {
-            "Windows will forget the previous Mac and wait for a new pairing."
+            tr("Windows will forget the previous Mac and wait for a new pairing.")
         } else {
-            "Administrator access is required for Bluetooth HID ports. Enter your password when prompted."
+            tr("Administrator access is required for Bluetooth HID ports. Enter your password when prompted.")
         };
         text(ui, note, 12.5, theme::TEXT_FAINT);
     });
@@ -782,19 +792,19 @@ fn paired(ui: &mut Ui, state: &State, just: bool, commands: &mut Vec<Command>) {
             widgets::paint_icon(ui, spot.center(), icons::CHECK, 16.0, theme::ON_SUCCESS);
             ui.vertical(|ui| {
                 let title =
-                    RichText::new(format!("Paired with {}", state.mac)).font(theme::bold(14.5)).color(theme::TEXT);
+                    RichText::new(message("Paired with {0}", &[&state.mac])).font(theme::bold(14.5)).color(theme::TEXT);
                 ui.add(Label::new(title).wrap().selectable(false));
                 let how = if cfg!(windows) {
-                    format!("The Mac reconnects automatically while bluekvm is open. Status: {}", state.link)
+                    message("The Mac reconnects automatically while bluekvm is open. Status: {0}", &[&state.link])
                 } else {
-                    format!("bluekvm reconnects to the Mac automatically while open. Status: {}", state.link)
+                    message("bluekvm reconnects to the Mac automatically while open. Status: {0}", &[&state.link])
                 };
                 text(ui, how, 12.5, theme::PAIRED_TEXT);
             });
         });
         if !just && state.pair.can {
             ui.add_space(10.0);
-            if ui.add(Button::new("Pair again").icon(icons::BLUETOOTH)).clicked() {
+            if ui.add(Button::new(tr("Pair again")).icon(icons::BLUETOOTH)).clicked() {
                 commands.push(Command::Pair);
             }
         }
@@ -812,7 +822,7 @@ fn passkey(ui: &mut Ui, commands: &mut Vec<Command>) {
     let id = Id::unique("setup-code");
     let mut code: Code = ui.data(|d| d.get_temp(id)).unwrap_or_default();
     status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| {
-        text(ui, "Enter the six digits shown on the Mac", 14.0, theme::STEP_TEXT);
+        text(ui, tr("Enter the six digits shown on the Mac"), 14.0, theme::STEP_TEXT);
         ui.add_space(10.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
@@ -834,7 +844,7 @@ fn passkey(ui: &mut Ui, commands: &mut Vec<Command>) {
             if !enter && ui.memory(|m| m.focused().is_none()) {
                 field.request_focus();
             }
-            let confirm = ui.add(Button::new("Confirm").suggested());
+            let confirm = ui.add(Button::new(tr("Confirm")).suggested());
             if confirm.clicked() || enter {
                 match code.digits.parse() {
                     Ok(n) if code.digits.len() == 6 => {
@@ -847,11 +857,13 @@ fn passkey(ui: &mut Ui, commands: &mut Vec<Command>) {
         });
         ui.add_space(8.0);
         if code.short {
-            text(ui, "Enter all six digits from the Mac", 12.5, theme::WARNING_TEXT);
+            text(ui, tr("Enter all six digits from the Mac"), 12.5, theme::WARNING_TEXT);
         } else {
             text(
                 ui,
-                "Check the pairing dialog on the Mac. If the code is incorrect, click Connect again to get a new one.",
+                tr(
+                    "Check the pairing dialog on the Mac. If the code is incorrect, click Connect again to get a new one.",
+                ),
                 12.5,
                 theme::TEXT_FAINT,
             );
@@ -865,8 +877,8 @@ fn terminal_steps(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     numbered(
         ui,
         &[
-            "On your Mac, open System Settings → Bluetooth.".into(),
-            "Open a terminal (Ctrl+Alt+T) and run this command. Enter your sudo password when prompted.".into(),
+            tr("On your Mac, open System Settings → Bluetooth.").into(),
+            tr("Open a terminal (Ctrl+Alt+T) and run this command. Enter your sudo password when prompted.").into(),
         ],
     );
     ui.horizontal(|ui| {
@@ -880,8 +892,9 @@ fn terminal_steps(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
             .show(ui, |ui| {
                 ui.add(Label::new(RichText::new(PAIR_COMMAND).font(theme::mono(15.0)).color(Color32::WHITE)));
             });
-        let (icon, label) = if state.copied { (icons::CHECK, "Copied") } else { (icons::CLIPBOARD_COPY, "Copy") };
-        if ui.add(Button::new(label).icon(icon).width(button_width(ui, "Copied", true))).clicked() {
+        let (icon, label) =
+            if state.copied { (icons::CHECK, tr("Copied")) } else { (icons::CLIPBOARD_COPY, tr("Copy")) };
+        if ui.add(Button::new(label).icon(icon).width(button_width(ui, tr("Copied"), true))).clicked() {
             commands.push(Command::Copy(PAIR_COMMAND));
         }
         if state.copied {
@@ -889,16 +902,16 @@ fn terminal_steps(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
         }
     });
     ui.add_space(8.0);
-    numbered_from(ui, 3, &format!("Under Nearby Devices on the Mac, click Connect next to “{}”.", state.node));
+    numbered_from(ui, 3, &message("Under Nearby Devices on the Mac, click Connect next to “{0}”.", &[&state.node]));
     status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| {
         if matches!(state.link, LinkState::NotPaired | LinkState::Unpaired(_)) || !state.paired {
             busy(
                 ui,
-                "Waiting for pairing to finish. This window will detect the Mac automatically.",
-                "The launcher prevents bluekvm from requesting administrator access (no_new_privs).",
+                tr("Waiting for pairing to finish. This window will detect the Mac automatically."),
+                tr("The launcher prevents bluekvm from requesting administrator access (no_new_privs)."),
             );
         } else {
-            text(ui, format!("Paired with “{}” · {}", state.mac, state.link), 14.0, theme::STEP_TEXT);
+            text(ui, message("Paired with “{0}” · {1}", &[&state.mac, &state.link]), 14.0, theme::STEP_TEXT);
         }
     });
 }
@@ -920,14 +933,14 @@ fn numbered_from(ui: &mut Ui, n: usize, step: &str) {
 /// Windows initiates BLE pairing from the Start action.
 fn windows_steps(node: &str) -> Vec<String> {
     vec![
-        "Keep a separate mouse or keyboard handy for the Mac until pairing is complete.".into(),
-        "Close Bluetooth & devices in Windows Settings so the Mac can find the keyboard profile.".into(),
-        "Click Start to forget the previous Mac and wait for pairing.".into(),
-        format!(
-            "On the Mac, open System Settings → Bluetooth. If “{node}” appears under My Devices, click {} → Forget This Device. Then click Connect next to “Bluetooth Device”.",
-            icons::INFO
+        tr("Keep a separate mouse or keyboard handy for the Mac until pairing is complete.").into(),
+        tr("Close Bluetooth & devices in Windows Settings so the Mac can find the keyboard profile.").into(),
+        tr("Click Start to forget the previous Mac and wait for pairing.").into(),
+        message(
+            "On the Mac, open System Settings → Bluetooth. If “{0}” appears under My Devices, click {1} → Forget This Device. Then click Connect next to “Bluetooth Device”.",
+            &[&node, &icons::INFO],
         ),
-        "Compare the codes on the Mac and Windows. Confirm on both devices only if they match.".into(),
+        tr("Compare the codes on the Mac and Windows. Confirm on both devices only if they match.").into(),
     ]
 }
 
@@ -939,7 +952,7 @@ fn windows_status(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     }
     status_frame(ui, theme::PAIR_BOX, theme::PAIR_EDGE, |ui| match state.link {
         LinkState::Pairing(Pairing::Waiting) => {
-            let what = format!("Look for “Bluetooth Device” on the Mac. Waiting… {}", elapsed(state.pair.since));
+            let what = message("Look for “Bluetooth Device” on the Mac. Waiting… {0}", &[&elapsed(state.pair.since)]);
             busy(ui, &what, "");
             ui.ctx().request_repaint_after(Duration::from_millis(500));
         }
@@ -978,7 +991,7 @@ fn pulse(ui: &Ui, rect: Rect, radius: u8) {
 
 /// Illustrate the Bluetooth Connect button in macOS. Return the lower edge.
 fn mac_panel(ui: &mut Ui, place: Rect, state: &State) -> f32 {
-    let laptop = if cfg!(windows) { "Bluetooth Device".to_string() } else { state.node.to_string() };
+    let laptop = if cfg!(windows) { tr("Bluetooth Device").to_string() } else { state.node.to_string() };
     let paired = state.paired_ok();
     let row = 38.0;
     let height =
@@ -992,11 +1005,11 @@ fn mac_panel(ui: &mut Ui, place: Rect, state: &State) -> f32 {
     Switch::paint(ui, Rect::from_min_size(pos2(card.right() - 16.0 - 36.0, y), vec2(36.0, 21.0)), 1.0, false);
     y += 22.0;
     if state.mac != "Mac" {
-        let visible = format!("Mac appears as “{}”", state.mac);
+        let visible = message("Mac appears as “{0}”", &[&state.mac]);
         ui.painter().text(pos2(left, y + 6.0), Align2::LEFT_CENTER, visible, theme::body(11.5), theme::TEXT_FAINT);
     }
     y += 18.0;
-    painter.text(pos2(left, y + 10.0), Align2::LEFT_CENTER, "My Devices", theme::bold(11.5), theme::TEXT_DIM);
+    painter.text(pos2(left, y + 10.0), Align2::LEFT_CENTER, tr("My Devices"), theme::bold(11.5), theme::TEXT_DIM);
     y += 20.0;
     // Constrain the name to the available space.
     let device = |ui: &Ui, y: f32, icon: &str, name: &str, dim: bool, room: f32| {
@@ -1017,18 +1030,24 @@ fn mac_panel(ui: &mut Ui, place: Rect, state: &State) -> f32 {
         ui.painter().rect_filled(line, CornerRadius::same(8), theme::BUTTON);
         device(ui, y, icons::KEYBOARD, &laptop, false, full - 80.0);
         let at = pos2(line.right() - 10.0, y + row / 2.0);
-        ui.painter().text(at, Align2::RIGHT_CENTER, "Connected", theme::body(11.5), theme::SUCCESS);
+        ui.painter().text(at, Align2::RIGHT_CENTER, tr("Connected"), theme::body(11.5), theme::SUCCESS);
     } else {
         ui.painter().text(
             pos2(left, y + row / 2.0),
             Align2::LEFT_CENTER,
-            "No devices",
+            tr("No devices"),
             theme::body(12.0),
             theme::TEXT_FAINT,
         );
     }
     y += row + 16.0;
-    ui.painter().text(pos2(left, y + 10.0), Align2::LEFT_CENTER, "Nearby Devices", theme::bold(11.5), theme::TEXT_DIM);
+    ui.painter().text(
+        pos2(left, y + 10.0),
+        Align2::LEFT_CENTER,
+        tr("Nearby Devices"),
+        theme::bold(11.5),
+        theme::TEXT_DIM,
+    );
     y += 20.0;
     if !paired {
         let line = Rect::from_min_size(pos2(left - 6.0, y), vec2(card.width() - 20.0, row + 2.0));
@@ -1041,16 +1060,16 @@ fn mac_panel(ui: &mut Ui, place: Rect, state: &State) -> f32 {
         }
         let painter = ui.painter();
         painter.rect_filled(button, CornerRadius::same(7), theme::MAC_BUTTON);
-        painter.text(button.center(), Align2::CENTER_CENTER, "Connect", theme::body(12.0), theme::TEXT);
+        painter.text(button.center(), Align2::CENTER_CENTER, tr("Connect"), theme::body(12.0), theme::TEXT);
         // Point at the corner without covering the label.
         widgets::paint_icon(ui, button.right_bottom() + vec2(-4.0, 6.0), icons::MOUSE_POINTER, 18.0, Color32::WHITE);
         y += row + 4.0;
     }
-    device(ui, y, icons::SMARTPHONE, "Phone", true, full);
+    device(ui, y, icons::SMARTPHONE, tr("Phone"), true, full);
     y += row;
-    device(ui, y, icons::HEADPHONES, "Headphones", true, full);
+    device(ui, y, icons::HEADPHONES, tr("Headphones"), true, full);
     let caption = pos2(card.center().x, card.bottom() + 8.0);
-    ui.painter().text(caption, Align2::CENTER_TOP, "Preview of Mac settings", theme::body(11.5), theme::TEXT_FAINT);
+    ui.painter().text(caption, Align2::CENTER_TOP, tr("Preview of Mac settings"), theme::body(11.5), theme::TEXT_FAINT);
     card.bottom() + 26.0
 }
 
@@ -1058,8 +1077,8 @@ fn mac_panel(ui: &mut Ui, place: Rect, state: &State) -> f32 {
 
 /// Identify ANSI or ISO from the key beside Shift. Offer JIS manually.
 fn keyboard(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
-    heading(ui, "Keyboard type");
-    text(ui, "Press the key immediately to the right of Left Shift to detect ANSI or ISO.", 13.5, theme::TEXT_DIM);
+    heading(ui, tr("Keyboard type"));
+    text(ui, tr("Press the key immediately to the right of Left Shift to detect ANSI or ISO."), 13.5, theme::TEXT_DIM);
     ui.add_space(12.0);
     // Stack controls under the diagram on narrow or high-DPI displays.
     let mut result = |ui: &mut Ui| {
@@ -1069,12 +1088,12 @@ fn keyboard(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
                 let (spot, _) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::hover());
                 ui.painter().circle_filled(spot.center(), 11.0, theme::SUCCESS);
                 widgets::paint_icon(ui, spot.center(), icons::CHECK, 14.0, theme::ON_SUCCESS);
-                let (name, note) = if kind == "iso" { ("ISO", ISO_NOTE) } else { ("ANSI", "— most laptops") };
+                let (name, note) = if kind == "iso" { ("ISO", tr(ISO_NOTE)) } else { ("ANSI", tr("— most laptops")) };
                 ui.label(RichText::new(name).font(theme::bold(14.0)).color(theme::TEXT));
                 ui.label(RichText::new(note).font(theme::body(14.0)).color(theme::TEXT_DIM));
             }),
             None => ui.horizontal(|ui| {
-                ui.label(RichText::new("Waiting for a key…").font(theme::body(13.5)).color(theme::TEXT_FAINT));
+                ui.label(RichText::new(tr("Waiting for a key…")).font(theme::body(13.5)).color(theme::TEXT_FAINT));
             }),
         };
         let names = ["ANSI", "ISO", "JIS"];
@@ -1084,11 +1103,11 @@ fn keyboard(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
         if ui.add(Segments::new(&mut chosen, &segments)).changed() {
             commands.push(Command::Set { key: "keyboard_type", choice: chosen });
         }
-        text(ui, "For a Japanese keyboard, select JIS manually.", 12.5, theme::TEXT_FAINT);
+        text(ui, tr("For a Japanese keyboard, select JIS manually."), 12.5, theme::TEXT_FAINT);
     };
     // Measure the longest result in advance to avoid shifting after a key press.
     let line = |text: &str, font| ui.painter().layout_no_wrap(text.into(), font, theme::TEXT).size().x;
-    let widest = 22.0 + line("ISO", theme::bold(14.0)) + line(ISO_NOTE, theme::body(14.0)) + 2.0 * 8.0;
+    let widest = 22.0 + line("ISO", theme::bold(14.0)) + line(tr(ISO_NOTE), theme::body(14.0)) + 2.0 * 8.0;
     if ui.available_width() >= KEYS_PICTURE.x + 22.0 + widest {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 22.0;
@@ -1106,16 +1125,16 @@ fn keyboard(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
         });
     }
     ui.add_space(22.0);
-    heading(ui, format!("Choose the {} Command key", icons::COMMAND));
+    heading(ui, message("Choose the {0} Command key", &[&icons::COMMAND]));
     text(
         ui,
-        format!("Most Mac shortcuts use {}. Choose the laptop key you want to use.", icons::COMMAND),
+        message("Most Mac shortcuts use {0}. Choose the laptop key you want to use.", &[&icons::COMMAND]),
         13.5,
         theme::TEXT_DIM,
     );
     ui.add_space(12.0);
     // Use the same Command mapping as Settings.
-    let titles = ["Mac layout".to_string(), "As labeled".to_string()];
+    let titles = [tr("Mac layout").to_string(), tr("As labeled").to_string()];
     let selected = if state.options.swap_alt_cmd { 0 } else { 1 };
     let picked = super::settings::cards(ui, "setup-swap", &titles, Some(selected), 2, |ui, i| {
         super::settings::modifier_card(ui, i == 0);
@@ -1192,21 +1211,26 @@ fn done(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     let key = state.release_name;
     let (title, about) = if state.control {
         (
-            "Mac has keyboard control".to_string(),
-            format!("All keys, including Super and Alt+Tab, go to the Mac. Press {key} again to return to the laptop."),
+            tr("Mac has keyboard control").to_string(),
+            message(
+                "All keys, including Super and Alt+Tab, go to the Mac. Press {0} again to return to the laptop.",
+                &[&key],
+            ),
         )
     } else if state.tried {
         (
-            "Laptop has keyboard control".to_string(),
-            format!(
-                "Press {key} or click the video to control the Mac. Press {key} again to return. Hold {key} for shortcuts or press {key} with F for full screen or S for settings."
+            tr("Laptop has keyboard control").to_string(),
+            message(
+                "Press {0} or click the video to control the Mac. Press {1} again to return. Hold {2} for shortcuts or press {3} with F for full screen or S for settings.",
+                &[&key, &key, &key, &key],
             ),
         )
     } else {
         (
-            format!("Try tapping {key}"),
-            format!(
-                "Tap once to send keys to the Mac and again to switch back. Hold {key} for shortcuts. During setup the pointer stays on the laptop."
+            message("Try tapping {0}", &[&key]),
+            message(
+                "Tap once to send keys to the Mac and again to switch back. Hold {0} for shortcuts. During setup the pointer stays on the laptop.",
+                &[&key],
             ),
         )
     };
@@ -1233,32 +1257,37 @@ fn done(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
             });
         });
     ui.add_space(10.0);
-    ui.label(RichText::new("Change key").font(theme::body(13.0)).color(theme::TEXT_DIM));
-    let names: Vec<&str> = RELEASE_KEYS.iter().map(|k| k.2).collect();
+    ui.label(RichText::new(tr("Change key")).font(theme::body(13.0)).color(theme::TEXT_DIM));
+    let names: Vec<&str> = RELEASE_KEYS.iter().map(|k| tr(k.2)).collect();
     let current = RELEASE_KEYS.iter().position(|k| k.0 == state.options.release_key).unwrap_or(0);
     if let Some(choice) = super::settings::chips(ui, &names, current).filter(|c| *c != current) {
         commands.push(Command::Set { key: "release_key", choice });
     }
     ui.add_space(8.0);
     let o = state.options;
-    let awake = format!(
-        "After {STAY_AWAKE_SECONDS} s of inactivity, move the pointer or tap a key. Choose the action in Settings."
+    let awake = message(
+        "After {0} s of inactivity, move the pointer or tap a key. Choose the action in Settings.",
+        &[&STAY_AWAKE_SECONDS],
     );
-    if switch_row(ui, "setup-awake", "Keep Mac awake while bluekvm is open", &awake, o.stays_awake()) {
+    if switch_row(ui, "setup-awake", tr("Keep Mac awake while bluekvm is open"), &awake, o.stays_awake()) {
         commands.push(Command::StayAwake(!o.stays_awake()));
     }
     let laptop = if cfg!(windows) { "Windows" } else { "Linux" };
-    let lock = format!(
-        "Send {}{}Q to the Mac when you lock {laptop} or the laptop sleeps.",
-        icons::CHEVRON_UP,
-        icons::COMMAND
+    let lock = message(
+        "Send {0}{1}Q to the Mac when you lock {2} or the laptop sleeps.",
+        &[&icons::CHEVRON_UP, &icons::COMMAND, &laptop],
     );
-    if switch_row(ui, "setup-lock", "Lock Mac with laptop", &lock, o.lock_with_laptop) {
+    if switch_row(ui, "setup-lock", tr("Lock Mac with laptop"), &lock, o.lock_with_laptop) {
         commands.push(Command::Set { key: "lock_with_laptop", choice: (!o.lock_with_laptop) as usize });
     }
-    let full = "Start in full screen";
-    if switch_row(ui, "setup-full", full, "A 1920 × 1080 display can show the Mac image pixel for pixel.", o.fullscreen)
-    {
+    let full = tr("Start in full screen");
+    if switch_row(
+        ui,
+        "setup-full",
+        full,
+        tr("A 1920 × 1080 display can show the Mac image pixel for pixel."),
+        o.fullscreen,
+    ) {
         commands.push(Command::Set { key: "fullscreen", choice: (!o.fullscreen) as usize });
     }
 }

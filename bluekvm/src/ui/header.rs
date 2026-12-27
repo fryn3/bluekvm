@@ -1,6 +1,7 @@
 //! The client-side title bar shows the input mode, Mac status and window controls. Return button bounds for
 //! window drag hit testing. Send commands to the app rather than changing its state here.
 
+use crate::i18n::{message, tr};
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{Align, Color32, Layout, Rect, Response, RichText, Sense, Stroke, Ui, UiBuilder, pos2, vec2};
 
@@ -72,11 +73,11 @@ pub fn show(ui: &mut Ui, rect: Rect, state: &State) -> Shown {
 /// Highlight Control when active and return the right edge of the selector.
 fn mode(ui: &mut Ui, state: &State, shown: &mut Shown) -> f32 {
     let mut mode = state.control as usize;
-    let modes = [Segment::new("View"), Segment::new("Control").icon(icons::KEYBOARD).accent()];
+    let modes = [Segment::new(tr("View")), Segment::new(tr("Control")).icon(icons::KEYBOARD).accent()];
     let tip = if state.control {
-        format!("Return input to the laptop — {}", state.release_name)
+        message("Return input to the laptop — {0}", &[&state.release_name])
     } else {
-        format!("Click the video or press {} to control the Mac", state.release_name)
+        message("Click the video or press {0} to control the Mac", &[&state.release_name])
     };
     let response = ui.add(Segments::new(&mut mode, &modes).flat()).on_hover_text(tip);
     if response.changed() {
@@ -97,26 +98,26 @@ fn button(ui: &mut Ui, shown: &mut Shown, button: IconButton, tip: &str) -> Resp
 fn buttons(ui: &mut Ui, state: &State, shown: &mut Shown) -> f32 {
     ui.add_space(4.0);
     if !state.fullscreen {
-        if button(ui, shown, IconButton::new(icons::X).circle(), "Close").clicked() {
+        if button(ui, shown, IconButton::new(icons::X).circle(), tr("Close")).clicked() {
             shown.commands.push(Command::Quit);
         }
         ui.add_space(WINDOW_GAP);
         // Reduce the maximize icon to match the optical size of the other controls.
         let (icon, size, tip) =
-            if state.maximized { (icons::COPY, 11.0, "Restore") } else { (icons::SQUARE, 10.5, "Maximize") };
+            if state.maximized { (icons::COPY, 11.0, tr("Restore")) } else { (icons::SQUARE, 10.5, tr("Maximize")) };
         if button(ui, shown, IconButton::new(icon).circle().icon_size(size), tip).clicked() {
             shown.commands.push(Command::Maximize(!state.maximized));
         }
         ui.add_space(WINDOW_GAP);
-        if button(ui, shown, IconButton::new(icons::MINUS).circle(), "Minimize").clicked() {
+        if button(ui, shown, IconButton::new(icons::MINUS).circle(), tr("Minimize")).clicked() {
             shown.commands.push(Command::Minimize);
         }
         ui.add_space(WINDOW_GAP);
     }
     let (icon, tip) = if state.fullscreen {
-        (icons::MINIMIZE, "Exit full screen — F")
+        (icons::MINIMIZE, tr("Exit full screen — F"))
     } else {
-        (icons::MAXIMIZE, "Full screen — F")
+        (icons::MAXIMIZE, tr("Full screen — F"))
     };
     if button(ui, shown, IconButton::new(icon), tip).clicked() {
         shown.commands.push(Command::Fullscreen(!state.fullscreen));
@@ -125,9 +126,9 @@ fn buttons(ui: &mut Ui, state: &State, shown: &mut Shown) -> f32 {
     // A pinned toolbar reserves space above the video.
     if state.fullscreen {
         let (icon, tip) = if state.pinned {
-            (icons::PIN_OFF, "Unpin the toolbar and show it at the top edge")
+            (icons::PIN_OFF, tr("Unpin the toolbar and show it at the top edge"))
         } else {
-            (icons::PIN, "Keep the toolbar visible above the video")
+            (icons::PIN, tr("Keep the toolbar visible above the video"))
         };
         if button(ui, shown, IconButton::new(icon).selected(state.pinned), tip).clicked() {
             shown.commands.push(Command::Set { key: "pin_header", choice: (!state.pinned) as usize });
@@ -136,7 +137,7 @@ fn buttons(ui: &mut Ui, state: &State, shown: &mut Shown) -> f32 {
     }
     menu_button(ui, state, shown);
     ui.add_space(BUTTON_GAP);
-    let tip = "Type clipboard text on the Mac";
+    let tip = tr("Type clipboard text on the Mac");
     if button(ui, shown, IconButton::new(icons::CLIPBOARD_TYPE), tip).clicked() {
         shown.commands.push(Command::Open(Dialog::TypeText));
     }
@@ -145,14 +146,14 @@ fn buttons(ui: &mut Ui, state: &State, shown: &mut Shown) -> f32 {
     let snapshot = ui.add_enabled(state.picture, IconButton::new(icons::CAMERA));
     shown.controls.push(snapshot.rect);
     let snapshot = snapshot
-        .on_hover_text("Save a Mac screenshot and copy it to the clipboard")
-        .on_disabled_hover_text("No Mac video to capture");
+        .on_hover_text(tr("Save a Mac screenshot and copy it to the clipboard"))
+        .on_disabled_hover_text(tr("No Mac video to capture"));
     if snapshot.clicked() {
         shown.commands.push(Command::Snapshot);
     }
     ui.add_space(BUTTON_GAP);
     let (icon, tip) =
-        if state.mute { (icons::VOLUME_X, "Unmute Mac audio") } else { (icons::VOLUME_2, "Mute Mac audio") };
+        if state.mute { (icons::VOLUME_X, tr("Unmute Mac audio")) } else { (icons::VOLUME_2, tr("Mute Mac audio")) };
     let sound = button(ui, shown, IconButton::new(icon), tip);
     if sound.clicked() {
         shown.commands.push(Command::Sound(state.mute));
@@ -165,7 +166,7 @@ fn menu_button(ui: &mut Ui, state: &State, shown: &mut Shown) {
     let open = egui::Popup::is_id_open(ui.ctx(), menu::id());
     let response = ui.add(IconButton::new(icons::MENU).selected(open));
     shown.controls.push(response.rect);
-    let response = if open { response } else { response.on_hover_text("Menu — F10") };
+    let response = if open { response } else { response.on_hover_text(tr("Menu — F10")) };
     shown.commands.extend(menu::show(&response, &state.menu));
 }
 
@@ -236,17 +237,19 @@ pub fn short_path(path: &std::path::Path) -> String {
 
 /// About dialog with version, file locations and font credits.
 pub fn about(ui: &mut Ui) {
-    let what = "Use this laptop as your Mac’s display, keyboard and mouse. Connect an HDMI capture card and pair via Bluetooth. No software is required on the Mac.";
+    let what = tr(
+        "Use this laptop as your Mac’s display, keyboard and mouse. Connect an HDMI capture card and pair via Bluetooth. No software is required on the Mac.",
+    );
     ui.add(egui::Label::new(RichText::new(what).font(theme::body(theme::BODY)).color(theme::TEXT_DIM)).wrap());
     ui.add_space(14.0);
     let log = short_path(&crate::config::state_dir());
     let snapshots = short_path(&crate::snapshot::folder());
     let rows = [
-        ("Version", env!("CARGO_PKG_VERSION")),
-        ("Mac screenshots", snapshots.as_str()),
-        ("Logs and diagnostic frames", log.as_str()),
-        ("License", "MIT"),
-        ("Fonts", "Noto Sans (SIL OFL 1.1), Lucide icons (ISC and MIT)"),
+        (tr("Version"), env!("CARGO_PKG_VERSION")),
+        (tr("Mac screenshots"), snapshots.as_str()),
+        (tr("Logs and diagnostic frames"), log.as_str()),
+        (tr("License"), "MIT"),
+        (tr("Fonts"), "Noto Sans (SIL OFL 1.1), Lucide icons (ISC and MIT)"),
     ];
     widgets::card(ui, |ui| {
         for (n, (name, value)) in rows.iter().enumerate() {

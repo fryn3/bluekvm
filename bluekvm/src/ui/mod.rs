@@ -6,6 +6,7 @@ pub mod banner;
 pub mod dialog;
 pub mod header;
 pub mod icons;
+mod language;
 pub mod menu;
 pub mod metrics;
 pub mod mini;

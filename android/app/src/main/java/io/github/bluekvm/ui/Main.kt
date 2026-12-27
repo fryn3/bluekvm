@@ -1,6 +1,10 @@
 // Place controls beside the video so the main content remains visible.
 package io.github.bluekvm.ui
 
+import io.github.bluekvm.BuildConfig
+import io.github.bluekvm.KvmService
+import io.github.bluekvm.tr
+
 import android.content.ClipboardManager
 import android.content.res.Configuration
 import android.os.SystemClock
@@ -218,21 +222,21 @@ private fun Panel(
     val sound by kvm.sound.state.collectAsState()
     val content = @Composable {
         StatusButton(kvm, link, onPair)
-        PanelButton(if (o.mode == Mode.Trackpad) Ic.TRACKPAD else Ic.TOUCH, o.mode.title, false) {
+        PanelButton(if (o.mode == Mode.Trackpad) Ic.TRACKPAD else Ic.TOUCH, tr(o.mode.title), false) {
             kvm.settings.update { it.copy(mode = if (it.mode == Mode.Trackpad) Mode.Touch else Mode.Trackpad) }
         }
-        PanelButton(Ic.KEYBOARD, "Keyboard", keyboard, onClick = onKeyboard)
+        PanelButton(Ic.KEYBOARD, tr("Keyboard"), keyboard, onClick = onKeyboard)
         MacKeysButton(kvm)
-        PanelButton(Ic.CLIPBOARD, "Text", false) { onSheet(Sheet.Type) }
-        PanelButton(Ic.COFFEE, "Keep awake", o.stayAwake) { kvm.settings.update { it.copy(stayAwake = !it.stayAwake) } }
+        PanelButton(Ic.CLIPBOARD, tr("Text"), false) { onSheet(Sheet.Type) }
+        PanelButton(Ic.COFFEE, tr("Keep awake"), o.stayAwake) { kvm.settings.update { it.copy(stayAwake = !it.stayAwake) } }
         when {
-            !o.sound -> PanelButton(Ic.VOLUME_OFF, "Audio", false) { kvm.setSound(true) }
-            sound == SoundState.NoPermission -> PanelButton(Ic.VOLUME_OFF, "Audio", false, Yellow, onSoundPermission)
-            sound is SoundState.Failed || sound is SoundState.NoInput -> PanelButton(Ic.VOLUME_OFF, "Audio", true, Red) { kvm.setSound(false) }
-            else -> PanelButton(Ic.VOLUME, "Audio", true) { kvm.setSound(false) }
+            !o.sound -> PanelButton(Ic.VOLUME_OFF, tr("Audio"), false) { kvm.setSound(true) }
+            sound == SoundState.NoPermission -> PanelButton(Ic.VOLUME_OFF, tr("Audio"), false, Yellow, onSoundPermission)
+            sound is SoundState.Failed || sound is SoundState.NoInput -> PanelButton(Ic.VOLUME_OFF, tr("Audio"), true, Red) { kvm.setSound(false) }
+            else -> PanelButton(Ic.VOLUME, tr("Audio"), true) { kvm.setSound(false) }
         }
-        if (zoomed) PanelButton(Ic.ZOOM_OUT, "Fit", false, onClick = onUnzoom)
-        PanelButton(Ic.SETTINGS, "Settings", false) { onSheet(Sheet.Settings) }
+        if (zoomed) PanelButton(Ic.ZOOM_OUT, tr("Fit"), false, onClick = onUnzoom)
+        PanelButton(Ic.SETTINGS, tr("Settings"), false) { onSheet(Sheet.Settings) }
     }
     if (vertical) {
         Column(
@@ -258,7 +262,7 @@ private fun PanelButton(icon: String, label: String, active: Boolean, color: Col
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(icon, fontFamily = Lucide, fontSize = 20.sp, color = color)
-        Text(label, fontSize = 10.sp, color = Color(0xFFDEDDDA), maxLines = 1)
+        Text(label, fontSize = 10.sp, lineHeight = 11.sp, color = Color(0xFFDEDDDA), textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -277,8 +281,8 @@ private fun StatusButton(kvm: Kvm, link: LinkState, onPair: () -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(linkText(link), Modifier.padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 280.dp), fontSize = 14.sp)
             HorizontalDivider()
-            DropdownMenuItem(text = { Text("Reconnect") }, onClick = { open = false; kvm.reconnect() })
-            DropdownMenuItem(text = { Text("Pair again…") }, onClick = { open = false; onPair() })
+            DropdownMenuItem(text = { Text(tr("Reconnect")) }, onClick = { open = false; kvm.reconnect() })
+            DropdownMenuItem(text = { Text(tr("Pair again…")) }, onClick = { open = false; onPair() })
         }
     }
 }
@@ -288,21 +292,21 @@ private fun MacKeysButton(kvm: Kvm) {
     var open by remember { mutableStateOf(false) }
     val connected = kvm.linkState.collectAsState().value is LinkState.Connected
     Box {
-        PanelButton(Ic.COMMAND, "Shortcuts", false) { open = true }
+        PanelButton(Ic.COMMAND, tr("Shortcuts"), false) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (k in MacKey.entries) {
                 DropdownMenuItem(
                     enabled = connected,
                     text = {
                         Row(Modifier.widthIn(min = 260.dp)) {
-                            Text(k.title, Modifier.weight(1f))
+                            Text(tr(k.title), Modifier.weight(1f))
                             Text(k.hint, color = Color.Gray)
                         }
                     },
                     onClick = { open = false; if (k == MacKey.InputSource) kvm.switchMacLayout() else kvm.input.chord(k) },
                 )
             }
-            if (!connected) Text("Mac disconnected", Modifier.padding(16.dp), color = Color.Gray)
+            if (!connected) Text(tr("Mac disconnected"), Modifier.padding(16.dp), color = Color.Gray)
         }
     }
 }
@@ -310,17 +314,17 @@ private fun MacKeysButton(kvm: Kvm) {
 // Connection banner and centered video status
 
 fun linkText(s: LinkState): String = when (s) {
-    is LinkState.Connected -> "Connected to ${s.name}"
-    LinkState.Connecting -> "Connecting to the Mac…"
-    is LinkState.Lost -> "${s.why}." +
-        if (s.macReconnects) " It will reconnect automatically when awake." else ""
-    LinkState.BluetoothOff -> "Bluetooth off"
-    LinkState.NoAdapter -> "Bluetooth unavailable. You can still view the Mac."
-    LinkState.NoPermission -> "Allow Nearby devices to control the Mac"
-    is LinkState.Unsupported -> "Missing ${s.what}"
-    LinkState.NotPaired -> "Mac not paired"
-    is LinkState.Pairing -> "Waiting for Mac · ${s.secondsLeft} s left"
-    is LinkState.Error -> "Bluetooth error: ${s.message}"
+    is LinkState.Connected -> tr("Connected to {0}", s.name)
+    LinkState.Connecting -> tr("Connecting to the Mac…")
+    is LinkState.Lost -> "${tr(s.why)}." +
+        if (s.macReconnects) tr(" It will reconnect automatically when awake.") else ""
+    LinkState.BluetoothOff -> tr("Bluetooth off")
+    LinkState.NoAdapter -> tr("Bluetooth unavailable. You can still view the Mac.")
+    LinkState.NoPermission -> tr("Allow Nearby devices to control the Mac")
+    is LinkState.Unsupported -> tr("Missing {0}", s.what)
+    LinkState.NotPaired -> tr("Mac not paired")
+    is LinkState.Pairing -> tr("Waiting for Mac · {0} s left", s.secondsLeft)
+    is LinkState.Error -> tr("Bluetooth error: {0}", s.message)
 }
 
 @Composable
@@ -328,11 +332,10 @@ private fun pairingText(link: LinkState.Pairing, transport: Transport?): String 
     val ctx = LocalContext.current
     @Suppress("MissingPermission")
     val name = remember {
-        runCatching { ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.name }.getOrNull() ?: "this device"
+        runCatching { ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.name }.getOrNull() ?: tr("this device")
     }
-    val first = if (transport == Transport.Le) "" else "Allow Android to make this device discoverable. "
-    return first + "On the Mac, open System Settings → Bluetooth and click Connect next to “$name”. If the codes match, " +
-        "confirm on both devices. ${link.secondsLeft} s left"
+    val first = if (transport == Transport.Le) "" else tr("Allow Android to make this device discoverable. ")
+    return first + tr("On the Mac, open System Settings → Bluetooth and click Connect next to “{0}”. If the codes match, confirm on both devices. {1} s left", name, link.secondsLeft)
 }
 
 @Composable
@@ -342,11 +345,11 @@ private fun Banner(
     if (link is LinkState.Connected) return
     val banner: Pair<Color, Pair<String, () -> Unit>?> = when (link) {
         LinkState.Connecting -> Yellow to null
-        is LinkState.Pairing -> Yellow to ("Cancel" to { kvm.restartLink() })
-        is LinkState.Lost -> Yellow to if (link.macReconnects) null else ("Reconnect" to { kvm.reconnect() })
-        LinkState.BluetoothOff -> Red to ("Turn on Bluetooth" to onBluetoothOn)
-        LinkState.NoPermission -> Red to ("Allow" to onAskPermissions)
-        LinkState.NotPaired -> Yellow to ("Pair…" to onPair)
+        is LinkState.Pairing -> Yellow to (tr("Cancel") to { kvm.restartLink() })
+        is LinkState.Lost -> Yellow to if (link.macReconnects) null else (tr("Reconnect") to { kvm.reconnect() })
+        LinkState.BluetoothOff -> Red to (tr("Turn on Bluetooth") to onBluetoothOn)
+        LinkState.NoPermission -> Red to (tr("Allow") to onAskPermissions)
+        LinkState.NotPaired -> Yellow to (tr("Pair…") to onPair)
         is LinkState.Unsupported -> Red to if (transport == Transport.Classic) ("Bluetooth LE" to { kvm.setTransport(Transport.Le) }) else null
         else -> Red to null
     }
@@ -369,18 +372,18 @@ private fun Center(v: VideoState, link: LinkState, kvm: Kvm, onUsbPermission: ()
     val message: Triple<String, String, Pair<String, () -> Unit>?> = when (v) {
         is VideoState.Streaming -> return
         VideoState.NoCard -> Triple(
-            "Capture card disconnected",
-            "Plug the capture card into USB-C with an OTG adapter if needed. Video starts automatically." +
-                if (link is LinkState.Connected) " Keyboard and mouse still work." else "",
+            tr("Capture card disconnected"),
+            tr("Plug the capture card into USB-C with an OTG adapter if needed. Video starts automatically.") +
+                if (link is LinkState.Connected) tr(" Keyboard and mouse still work.") else "",
             null,
         )
-        is VideoState.NeedPermission -> Triple("Access required for “${v.name}”", "Android will ask to let bluekvm use the capture card.", "Allow" to onUsbPermission)
-        is VideoState.Opening -> Triple("Opening “${v.name}”…", "", null)
-        is VideoState.NoSignal -> Triple("No signal", "No frames from “${v.name}”. Check Mac power and HDMI output.", null)
+        is VideoState.NeedPermission -> Triple(tr("Access required for “{0}”", v.name), tr("Android will ask to let bluekvm use the capture card."), tr("Allow") to onUsbPermission)
+        is VideoState.Opening -> Triple(tr("Opening “{0}”…", v.name), "", null)
+        is VideoState.NoSignal -> Triple(tr("No signal"), tr("No frames from “{0}”. Check Mac power and HDMI output.", v.name), null)
         is VideoState.MacScreenOff -> Triple(
-            "Mac display asleep", "", if (link is LinkState.Connected) ("Wake Mac" to { kvm.input.tap(0xE1) }) else null,
+            tr("Mac display asleep"), "", if (link is LinkState.Connected) (tr("Wake Mac") to { kvm.input.tap(0xE1) }) else null,
         )
-        is VideoState.Failed -> Triple("Cannot open “${v.name}”", v.why, "Try again" to { kvm.capture.scan() })
+        is VideoState.Failed -> Triple(tr("Cannot open “{0}”", v.name), tr(v.why), tr("Try again") to { kvm.capture.scan() })
     }
     val (title, hint, action) = message
     Column(
@@ -426,7 +429,7 @@ private fun ExtraKeys(kvm: Kvm, o: Options) {
             Key(if (now == "abc") "ABC" else "RU", false, Color(0xFF99C1F1)) {
                 // Let the user identify the active Mac layout because HID cannot read it.
                 kvm.settings.update { it.copy(macLayoutNow = 1 - it.macLayoutNow) }
-                Toast.makeText(ctx, "Current Mac layout: ${layout(if (now == "abc") o.macLayouts.second!! else "abc")?.name}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, tr("Current Mac layout: {0}", layout(if (now == "abc") o.macLayouts.second!! else "abc")?.name), Toast.LENGTH_SHORT).show()
             }
         }
         for (u in STICKY_KEYS) {
@@ -457,7 +460,7 @@ private fun SheetDialog(title: String, onClose: () -> Unit, content: @Composable
             Column(Modifier.widthIn(max = 560.dp).padding(20.dp).verticalScroll(rememberScrollState())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(title, Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    TextButton(onClick = onClose) { Text("Close") }
+                    TextButton(onClick = onClose) { Text(tr("Close")) }
                 }
                 content()
             }
@@ -478,13 +481,13 @@ private fun <T> Choice(options: List<Pair<T, String>>, selected: T, onSelect: (T
 }
 
 fun soundText(s: SoundState): String = when (s) {
-    SoundState.Off -> "Off"
-    SoundState.NoPermission -> "Allow Microphone to hear capture card audio"
-    SoundState.NoCard -> "No capture card with audio"
-    is SoundState.NoInput -> "Android does not list “${s.name}” as an audio input. This card cannot provide audio on this device."
-    SoundState.Sleeping -> "Audio will resume when the display wakes"
-    is SoundState.Listening -> "Playing audio from “${s.name}” when the Mac produces sound"
-    is SoundState.Failed -> "Audio error: ${s.why}. Retrying…"
+    SoundState.Off -> tr("Off")
+    SoundState.NoPermission -> tr("Allow Microphone to hear capture card audio")
+    SoundState.NoCard -> tr("No capture card with audio")
+    is SoundState.NoInput -> tr("Android does not list “{0}” as an audio input. This card cannot provide audio on this device.", s.name)
+    SoundState.Sleeping -> tr("Audio will resume when the display wakes")
+    is SoundState.Listening -> tr("Playing audio from “{0}” when the Mac produces sound", s.name)
+    is SoundState.Failed -> tr("Audio error: {0}. Retrying…", s.why)
 }
 
 @Composable
@@ -493,104 +496,102 @@ private fun SettingsDialog(
 ) {
     val ctx = LocalContext.current
     val sound by kvm.sound.state.collectAsState()
-    SheetDialog("Settings", onClose) {
-        Section("Mac connection")
+    SheetDialog(tr("Settings"), onClose) {
+        Section(tr("App language"))
+        LanguagePicker(o.language) { code ->
+            kvm.settings.update { it.copy(language = code) }
+            KvmService.start(ctx)
+        }
+        Section(tr("Mac connection"))
         Text(linkText(link), fontSize = 14.sp)
-        Text("Connection type", Modifier.padding(top = 10.dp), fontSize = 14.sp)
-        Choice(listOf(null to "Automatic", Transport.Classic to "Classic Bluetooth", Transport.Le to "Bluetooth LE"), o.transport) {
+        Text(tr("Connection type"), Modifier.padding(top = 10.dp), fontSize = 14.sp)
+        Choice(listOf(null to tr("Automatic"), Transport.Classic to tr("Classic Bluetooth"), Transport.Le to "Bluetooth LE"), o.transport) {
             kvm.setTransport(it)
         }
         Text(
-            "Current: ${transport?.title ?: "—"}. Classic Bluetooth works like bluekvm on Linux. Bluetooth LE works like the Windows version " +
-                "and can be used when Classic HID is unavailable.",
+            tr("Current: {0}. Classic Bluetooth works like bluekvm on Linux. Bluetooth LE works like the Windows version and can be used when Classic HID is unavailable.", transport?.title?.let { tr(it) } ?: "—"),
             fontSize = 12.sp, color = Color.Gray,
         )
-        Button(onClick = { onClose(); onPair() }, Modifier.padding(top = 8.dp)) { Text("Pair again…") }
+        Button(onClick = { onClose(); onPair() }, Modifier.padding(top = 8.dp)) { Text(tr("Pair again…")) }
 
-        Section("Control")
-        Choice(listOf(Mode.Trackpad to "Trackpad", Mode.Touch to "Touch"), o.mode) { m -> kvm.settings.update { it.copy(mode = m) } }
-        Text("Pointer speed: ${"%.1f".format(o.pointerSpeed)}×", Modifier.padding(top = 8.dp), fontSize = 14.sp)
+        Section(tr("Control"))
+        Choice(listOf(Mode.Trackpad to tr("Trackpad"), Mode.Touch to tr("Touch")), o.mode) { m -> kvm.settings.update { it.copy(mode = m) } }
+        Text(tr("Pointer speed: {0}×", "%.1f".format(o.pointerSpeed)), Modifier.padding(top = 8.dp), fontSize = 14.sp)
         Slider(o.pointerSpeed, { v -> kvm.settings.update { it.copy(pointerSpeed = v) } }, valueRange = 0.5f..3f)
-        Text("Scroll speed: ${"%.1f".format(o.scrollSpeed)}×", fontSize = 14.sp)
+        Text(tr("Scroll speed: {0}×", "%.1f".format(o.scrollSpeed)), fontSize = 14.sp)
         Slider(o.scrollSpeed, { v -> kvm.settings.update { it.copy(scrollSpeed = v) } }, valueRange = 0.25f..4f)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Reverse scrolling when Natural scrolling is off on the Mac", Modifier.weight(1f), fontSize = 14.sp)
+            Text(tr("Reverse scrolling when Natural scrolling is off on the Mac"), Modifier.weight(1f), fontSize = 14.sp)
             Switch(o.reverseScroll, { v -> kvm.settings.update { it.copy(reverseScroll = v) } })
         }
 
-        Section("Gestures")
+        Section(tr("Gestures"))
         GestureHelp()
 
-        Section("Sleep")
+        Section(tr("Sleep"))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Keep Mac awake", Modifier.weight(1f), fontSize = 14.sp)
+            Text(tr("Keep Mac awake"), Modifier.weight(1f), fontSize = 14.sp)
             Switch(o.stayAwake, { v -> kvm.settings.update { it.copy(stayAwake = v) } })
         }
         Text(
-            "While connected, tap Shift on the Mac after 30 seconds of inactivity. " +
-                "This works with the display off and uses battery power.",
+            tr("While connected, tap Shift on the Mac after 30 seconds of inactivity. This works with the display off and uses battery power."),
             fontSize = 12.sp, color = Color.Gray,
         )
 
-        Section("Keyboard")
-        Text("On-screen keyboard", fontSize = 14.sp)
-        Choice(listOf(false to "System", true to "Floating"), o.floatingKeyboard) { v ->
+        Section(tr("Keyboard"))
+        Text(tr("On-screen keyboard"), fontSize = 14.sp)
+        Choice(listOf(false to tr("System"), true to tr("Floating")), o.floatingKeyboard) { v ->
             kvm.settings.update { it.copy(floatingKeyboard = v) }
         }
         Text(
-            "The system keyboard resizes the video and uses Android text input. The floating Mac keyboard " +
-                "sits over the video. Drag its title bar to move it or use − and + to resize.",
+            tr("The system keyboard resizes the video and uses Android text input. The floating Mac keyboard sits over the video. Drag its title bar to move it or use − and + to resize."),
             fontSize = 12.sp, color = Color.Gray,
         )
-        Text("Mac keyboard type", Modifier.padding(top = 8.dp), fontSize = 14.sp)
+        Text(tr("Mac keyboard type"), Modifier.padding(top = 8.dp), fontSize = 14.sp)
         Choice(listOf("ansi" to "ANSI", "iso" to "ISO", "jis" to "JIS"), o.keyboardType) { kvm.setKeyboardType(it) }
         Text(
-            "If macOS asks you to identify the keyboard, select the same type here. " +
-                "This affects the grave accent key and the extra ISO key next to Shift.",
+            tr("If macOS asks you to identify the keyboard, select the same type here. This affects the grave accent key and the extra ISO key next to Shift."),
             fontSize = 12.sp, color = Color.Gray,
         )
-        Text("Mac input sources for typing", Modifier.padding(top = 8.dp), fontSize = 14.sp)
+        Text(tr("Mac input sources for typing"), Modifier.padding(top = 8.dp), fontSize = 14.sp)
         Choice(
-            listOf(("abc" to "russian_pc") to "ABC and Russian – PC", ("abc" to "russian") to "ABC and Russian", ("abc" to null) to "ABC only"),
+            listOf(("abc" to "russian_pc") to tr("ABC and Russian – PC"), ("abc" to "russian") to tr("ABC and Russian"), ("abc" to null) to tr("ABC only")),
             o.macLayouts,
         ) { l -> kvm.settings.update { it.copy(macLayouts = l, macLayoutNow = 0) } }
-        Text("External keyboard modifiers", Modifier.padding(top = 8.dp), fontSize = 14.sp)
-        Choice(listOf(false to "As labeled: Win = Cmd", true to "Mac layout: Alt = Cmd"), o.swapAltCmd) { v ->
+        Text(tr("External keyboard modifiers"), Modifier.padding(top = 8.dp), fontSize = 14.sp)
+        Choice(listOf(false to tr("As labeled: Win = Cmd"), true to tr("Mac layout: Alt = Cmd")), o.swapAltCmd) { v ->
             kvm.settings.update { it.copy(swapAltCmd = v) }
         }
 
-        Section("Video")
+        Section(tr("Video"))
         Choice(
             listOf(Triple(1920, 1080, 60) to "1080p · 60", Triple(1920, 1080, 30) to "1080p · 30", Triple(1280, 720, 60) to "720p · 60", Triple(1280, 720, 30) to "720p · 30"),
             Triple(o.videoWidth, o.videoHeight, o.videoFps),
         ) { (w, h, f) -> kvm.setQuality(w, h, f) }
         val v = kvm.capture.state.collectAsState().value
         if (v is VideoState.Streaming) {
-            Text("${v.name}: ${v.width}×${v.height}, capture ${v.fps} fps, displayed ${v.shown}, decode ${"%.1f".format(v.decodeMs)} ms", fontSize = 12.sp, color = Color.Gray)
+            Text(tr("{0}: {1}×{2}, capture {3} fps, displayed {4}, decode {5} ms", v.name, v.width, v.height, v.fps, v.shown, "%.1f".format(v.decodeMs)), fontSize = 12.sp, color = Color.Gray)
         }
 
-        Section("Audio")
+        Section(tr("Audio"))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Play Mac audio", Modifier.weight(1f), fontSize = 14.sp)
+            Text(tr("Play Mac audio"), Modifier.weight(1f), fontSize = 14.sp)
             Switch(o.sound, { kvm.setSound(it) })
         }
         Text(soundText(sound), fontSize = 14.sp)
-        if (sound == SoundState.NoPermission) Button(onClick = onSoundPermission, Modifier.padding(top = 8.dp)) { Text("Allow") }
+        if (sound == SoundState.NoPermission) Button(onClick = onSoundPermission, Modifier.padding(top = 8.dp)) { Text(tr("Allow")) }
         Text(
-            "Use the Android volume buttons to adjust your speakers or headphones. With the screen off, " +
-                "audio continues until the Mac has been silent for a minute. " +
-                "It resumes when the screen wakes. Android requires Microphone permission for capture card audio " +
-                "and shows a green dot. bluekvm uses the card’s audio input.",
+            tr("Use the Android volume buttons to adjust your speakers or headphones. With the screen off, audio continues until the Mac has been silent for a minute. It resumes when the screen wakes. Android requires Microphone permission for capture card audio and shows a green dot. bluekvm uses the card’s audio input."),
             fontSize = 12.sp, color = Color.Gray,
         )
 
-        Section("About bluekvm")
-        Text("bluekvm for Android · Control your Mac from a phone or tablet with HDMI capture and Bluetooth input.", fontSize = 13.sp)
+        Section(tr("About bluekvm") + "  " + BuildConfig.VERSION_NAME)
+        Text(tr("bluekvm for Android · Control your Mac from a phone or tablet with HDMI capture and Bluetooth input."), fontSize = 13.sp)
         TextButton(onClick = {
             val cm = ctx.getSystemService(ClipboardManager::class.java)
             cm.setPrimaryClip(android.content.ClipData.newPlainText("bluekvm", "${linkText(link)}\n$v\n$sound\n$o\n\n${Log.recent()}"))
-            Toast.makeText(ctx, "Report copied to clipboard", Toast.LENGTH_SHORT).show()
-        }) { Text("Copy report") }
+            Toast.makeText(ctx, tr("Report copied to clipboard"), Toast.LENGTH_SHORT).show()
+        }) { Text(tr("Copy report")) }
     }
 }
 
@@ -598,16 +599,16 @@ private fun SettingsDialog(
 @Composable
 private fun GestureHelp() {
     val rows = listOf(
-        "Tap" to "Click at the pointer in Trackpad mode or under your finger in Touch mode",
-        "Slide one finger" to "Move the pointer. In Touch mode, drag to pan a zoomed image.",
-        "Tap, then drag" to "Select text or move a window",
-        "Long press" to "Right-click",
-        "Two-finger tap" to "Right-click",
-        "Slide two fingers" to "Scroll",
-        "Pinch" to "Zoom on this device",
-        "Three-finger tap" to "Show keyboard",
-        "Swipe up or down with three fingers" to "Mission Control or app windows",
-        "Swipe left or right with three fingers" to "Switch desktops",
+        tr("Tap") to tr("Click at the pointer in Trackpad mode or under your finger in Touch mode"),
+        tr("Slide one finger") to tr("Move the pointer. In Touch mode, drag to pan a zoomed image."),
+        tr("Tap, then drag") to tr("Select text or move a window"),
+        tr("Long press") to tr("Right-click"),
+        tr("Two-finger tap") to tr("Right-click"),
+        tr("Slide two fingers") to tr("Scroll"),
+        tr("Pinch") to tr("Zoom on this device"),
+        tr("Three-finger tap") to tr("Show keyboard"),
+        tr("Swipe up or down with three fingers") to tr("Mission Control or app windows"),
+        tr("Swipe left or right with three fingers") to tr("Switch desktops"),
     )
     for ((g, what) in rows) {
         Row(Modifier.padding(vertical = 2.dp)) {
@@ -627,23 +628,23 @@ private fun TypeDialog(kvm: Kvm, onClose: () -> Unit) {
     var enter by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
     val connected = kvm.linkState.collectAsState().value is LinkState.Connected
-    SheetDialog("Type on Mac", onClose) {
-        Text("Send text as keystrokes. bluekvm switches Mac input sources using ⌃ Space.", fontSize = 13.sp, color = Color.Gray)
+    SheetDialog(tr("Type on Mac"), onClose) {
+        Text(tr("Send text as keystrokes. bluekvm switches Mac input sources using ⌃ Space."), fontSize = 13.sp, color = Color.Gray)
         OutlinedTextField(text, { text = it.take(20_000) }, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(enter, { enter = it }); Text("Press Return at the end", fontSize = 14.sp)
+            Checkbox(enter, { enter = it }); Text(tr("Press Return at the end"), fontSize = 14.sp)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(slow, { slow = it }); Text("Type slowly for apps that miss fast keystrokes", fontSize = 14.sp)
+            Checkbox(slow, { slow = it }); Text(tr("Type slowly for apps that miss fast keystrokes"), fontSize = 14.sp)
         }
         Button(
             onClick = {
                 kvm.input.typeAll(text, if (slow) Speed.Slow else Speed.Normal, enter)
-                Toast.makeText(ctx, "Typing ${text.length} characters on Mac", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, tr("Typing {0} characters on Mac", text.length), Toast.LENGTH_SHORT).show()
                 onClose()
             },
             enabled = connected && text.isNotEmpty(),
             modifier = Modifier.padding(top = 8.dp),
-        ) { Text(if (connected) "Type" else "Mac disconnected") }
+        ) { Text(if (connected) tr("Type") else tr("Mac disconnected")) }
     }
 }

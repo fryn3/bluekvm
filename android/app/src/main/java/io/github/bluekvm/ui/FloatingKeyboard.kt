@@ -4,6 +4,7 @@ package io.github.bluekvm.ui
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
+import io.github.bluekvm.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -111,7 +112,7 @@ fun FloatingKeyboard(kvm: Kvm, o: Options, onClose: () -> Unit) {
                     HeaderButton(if (now == "abc") "ABC" else "RU", Color(0xFF99C1F1)) {
                         // Let the user identify the active Mac layout because HID cannot read it.
                         kvm.settings.update { it.copy(macLayoutNow = 1 - it.macLayoutNow) }
-                        Toast.makeText(ctx, "Current Mac layout: ${layout(if (now == "abc") o.macLayouts.second!! else "abc")?.name}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, tr("Current Mac layout: {0}", layout(if (now == "abc") o.macLayouts.second!! else "abc")?.name), Toast.LENGTH_SHORT).show()
                     }
                 }
                 Box(

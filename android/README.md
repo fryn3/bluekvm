@@ -17,6 +17,19 @@ show finger positions. The gold ring highlights the Mac pointer.
 You need Android 9 or later, a 64-bit ARM or x86 device, USB host mode for
 video and a supported Bluetooth peripheral role for input.
 
+## Install
+
+Download the [signed APK](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm-0.5.0-android.apk)
+on your tablet or phone, open it in Downloads and select **Install**.
+Android may ask you to allow this installation source. You can turn the
+permission off again after installing. To update, install a newer signed
+release over the current one.
+
+Release builds use `io.github.bluekvm.app`. A local debug build can remain
+installed separately. Quit it before opening the release so the two apps
+do not compete for Bluetooth and USB. Change the interface language under
+**Settings → App language**. This setting is independent of the Mac input sources.
+
 ## Build
 
 Set `JAVA_HOME` and `ANDROID_HOME`. The build scripts also look in
@@ -43,6 +56,16 @@ The first build downloads Gradle, Maven dependencies and three native source
 archives. [Gradle](app/build.gradle.kts) checks the archives against pinned
 SHA-256 values. The [CMake build](app/src/main/cpp/CMakeLists.txt) targets
 `arm64-v8a` and `x86_64`.
+
+### Rebuild with a modified libusb
+
+The release includes a native source archive with the versions used by
+the APK. Extract its three library directories into `android/app/.deps/`.
+Edit the libusb sources in `libusb-1.0.30` and run `./gradlew clean :app:assembleDebug`
+from `android/`. This recompiles the native code and links libusb into
+`libbluekvm.so`. The debug APK can be installed under its own application ID.
+For an unsigned release build use `:app:assembleRelease`, then sign it with
+your own key. Keep private signing material outside the project.
 
 ## Connect
 

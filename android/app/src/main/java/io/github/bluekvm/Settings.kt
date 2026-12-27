@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Apply and persist preferences immediately, as on desktop. */
 data class Options(
+    val language: String = "en",
     /** Prefer Classic HID when available and fall back to BLE automatically. */
     val transport: Transport? = null,
     val classicMac: String? = null,
@@ -39,14 +40,15 @@ data class Options(
     val floatingScale: Float = 1f,
 )
 
-class Settings(context: Context) {
+class Settings(private val context: Context) {
     private val prefs = context.getSharedPreferences("bluekvm", Context.MODE_PRIVATE)
-    private val _options = MutableStateFlow(load())
+    private val _options = MutableStateFlow(load().also { loadLanguage(context, it.language) })
     val options: StateFlow<Options> = _options
 
     private fun load(): Options {
         val d = Options()
         return Options(
+            language = languageFor(prefs.getString("language", "en")).code,
             transport = prefs.getString("transport", null)?.let { t -> Transport.entries.firstOrNull { it.name == t } },
             classicMac = prefs.getString("classic_mac", null),
             leMac = prefs.getString("le_mac", null),
@@ -75,8 +77,10 @@ class Settings(context: Context) {
 
     fun update(change: (Options) -> Options) {
         val o = change(_options.value)
+        if (o.language != _options.value.language) loadLanguage(context, o.language)
         _options.value = o
         prefs.edit()
+            .putString("language", o.language)
             .putString("transport", o.transport?.name)
             .putString("classic_mac", o.classicMac)
             .putString("le_mac", o.leMac)

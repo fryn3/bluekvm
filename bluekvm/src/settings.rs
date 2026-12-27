@@ -57,6 +57,7 @@ pub const DIM_SECONDS: f64 = 3.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
+    pub language: &'static str,
     pub size: (u32, u32),
     /// The card buffers a few frames. At 60 fps they represent half the delay of 30 fps.
     pub fps: u32,
@@ -90,6 +91,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Options {
+            language: "en",
             size: (1920, 1080),
             fps: 60,
             release_key: "rctrl",
@@ -145,6 +147,9 @@ impl Options {
         let mut o = Options::default();
         let s = |k: &str| saved.get(k).and_then(Value::as_str);
         let b = |k: &str| saved.get(k).and_then(Value::as_bool);
+        if let Some(code) = s("language") {
+            o.language = crate::i18n::LANGUAGES[crate::i18n::index(code)].code;
+        }
         if let Some(size) = saved.get("size").and_then(Value::as_array) {
             let wh: Vec<u64> = size.iter().filter_map(Value::as_u64).collect();
             if let [w, h] = wh[..]
@@ -227,6 +232,7 @@ impl Options {
 pub fn choice(o: &Options, key: &str) -> usize {
     let pos = |found: Option<usize>| found.unwrap_or(0);
     match key {
+        "language" => crate::i18n::index(o.language),
         "release_key" => pos(RELEASE_KEYS.iter().position(|k| k.0 == o.release_key)),
         "swap_alt_cmd" => o.swap_alt_cmd as usize,
         "keyboard_type" => pos(crate::hid::KEYBOARD_TYPES.iter().position(|k| k.0 == o.keyboard_type)),
@@ -258,6 +264,7 @@ pub fn set_choice(o: &mut Options, key: &str, i: usize) {
         _ => None,
     };
     match (key, on) {
+        ("language", _) => o.language = crate::i18n::LANGUAGES.get(i).map_or(o.language, |l| l.code),
         ("release_key", _) => o.release_key = RELEASE_KEYS.get(i).map_or(o.release_key, |k| k.0),
         ("keyboard_type", _) => o.keyboard_type = crate::hid::KEYBOARD_TYPES.get(i).map_or(o.keyboard_type, |k| k.0),
         ("mac_layouts", _) => o.mac_layouts = MAC_LAYOUTS.get(i).map_or(o.mac_layouts, |k| k.0),
@@ -284,6 +291,7 @@ pub fn set_choice(o: &mut Options, key: &str, i: usize) {
 /// Serialize a preference as its configuration value.
 pub fn value_of(opts: &Options, key: &str) -> Option<Value> {
     Some(match key {
+        "language" => json!(opts.language),
         "size" => json!([opts.size.0, opts.size.1]),
         "fps" => json!(opts.fps),
         "release_key" => json!(opts.release_key),

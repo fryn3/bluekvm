@@ -1,5 +1,6 @@
 //! Tap to switch control, hold for help or combine with a physical letter key for a command.
 
+use crate::i18n::{message, tr};
 use egui::{
     Align, Align2, Color32, Context, Frame, Id, Layout, Margin, Order, Rect, RichText, Sense, Shadow, Stroke, Ui, pos2,
     vec2,
@@ -74,8 +75,8 @@ fn note(letter: char, now: &Now) -> (&'static str, Color32, bool) {
     match letter {
         'M' => switch(now.menu.sound),
         'W' => switch(now.menu.awake),
-        'P' if !now.menu.picture => ("no video", theme::TEXT_FAINT, false),
-        'L' if !now.menu.online => ("Mac disconnected", theme::TEXT_FAINT, false),
+        'P' if !now.menu.picture => (tr("no video"), theme::TEXT_FAINT, false),
+        'L' if !now.menu.online => (tr("Mac disconnected"), theme::TEXT_FAINT, false),
         _ => ("", theme::TEXT_FAINT, true),
     }
 }
@@ -112,7 +113,7 @@ pub fn show(ui: &mut Ui, state: &State, held: bool) {
     let width = ui.available_width();
     ui.allocate_ui_with_layout(vec2(width, 28.0), Layout::left_to_right(Align::Center), |ui| {
         ui.add(widgets::Key(state.key));
-        let what = if held { "held" } else { "plus a letter for a shortcut" };
+        let what = if held { "held" } else { tr("plus a letter for a shortcut") };
         ui.label(RichText::new(what).font(theme::bold(theme::BODY)).color(theme::TEXT));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| mac(ui, state));
     });
@@ -122,23 +123,23 @@ pub fn show(ui: &mut Ui, state: &State, held: bool) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             for (letter, what) in pair {
-                cell(ui, column, *letter, what, &state.now);
+                cell(ui, column, *letter, tr(what), &state.now);
             }
         });
     }
     rule(ui);
-    let input = if state.now.control { "return to laptop" } else { "control Mac" };
-    let about = format!(
-        "Tap {} to {input}. Hold for shortcuts. Letter keys use their physical positions in any layout.",
-        state.key
+    let input = if state.now.control { tr("return to laptop") } else { tr("control Mac") };
+    let about = message(
+        "Tap {0} to {1}. Hold for shortcuts. Letter keys use their physical positions in any layout.",
+        &[&state.key, &input],
     );
     ui.add(egui::Label::new(RichText::new(about).font(theme::body(theme::SMALL)).color(theme::TEXT_DIM)).wrap());
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
         let faint = |text: &str| RichText::new(text).font(theme::body(theme::SMALL)).color(theme::TEXT_FAINT);
-        ui.label(faint("In View mode"));
-        let keys = [("F11", "full screen"), ("Esc", "exit full screen"), ("F10", "menu")];
+        ui.label(faint(tr("In View mode")));
+        let keys = [("F11", tr("full screen")), ("Esc", tr("exit full screen")), ("F10", "menu")];
         for (n, (key, what)) in keys.iter().enumerate() {
             ui.add_space(if n > 0 { 8.0 } else { 2.0 });
             ui.add(widgets::Key(key));

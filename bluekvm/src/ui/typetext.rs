@@ -3,6 +3,7 @@
 //!
 //! The form emits TypeText commands. App runs the typing plan and reports progress.
 
+use crate::i18n::{message, tr};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
@@ -138,7 +139,7 @@ pub struct State<'a> {
 /// plan.
 pub fn show(ctx: &egui::Context, form: &mut Form, state: &State) -> dialog::Shown<Vec<Command>> {
     let typing = matches!(form.progress, Progress::Typing { .. });
-    let shown = dialog::show(ctx, "typetext", "Type on Mac", WIDTH, |ui| content(ui, form, state));
+    let shown = dialog::show(ctx, "typetext", tr("Type on Mac"), WIDTH, |ui| content(ui, form, state));
     let (mut commands, done) = shown.inner;
     let close = shown.close || done;
     if typing && close {
@@ -206,7 +207,7 @@ fn content(ui: &mut Ui, form: &mut Form, state: &State) -> (Vec<Command>, bool) 
     let editing = !matches!(form.progress, Progress::Typing { .. });
     let before = (form.current, form.switch, form.enter);
     ui.spacing_mut().item_spacing.y = 0.0;
-    paragraph(ui, INTRO, theme::BODY, theme::TEXT_DIM);
+    paragraph(ui, tr(INTRO), theme::BODY, theme::TEXT_DIM);
     ui.add_space(14.0);
     let edited = text_field(ui, form, editing);
     ui.add_space(10.0);
@@ -215,21 +216,21 @@ fn content(ui: &mut Ui, form: &mut Form, state: &State) -> (Vec<Command>, bool) 
     ui.add_enabled_ui(editing, |ui| {
         layout_row(ui, form, state, focus);
         if state.layouts.len() > 1 {
-            let title = "Switch input sources automatically";
-            let note = format!(
-                "For bilingual text, use {}\u{a0}Space to change layouts and restore the original layout at the end.",
-                icons::CHEVRON_UP
+            let title = tr("Switch input sources automatically");
+            let note = message(
+                "For bilingual text, use {0} Space to change layouts and restore the original layout at the end.",
+                &[&icons::CHEVRON_UP],
             );
             switch_row(ui, title, &note, &mut form.switch, focus);
         }
-        let note = "Return may submit a form or run a command on the Mac.";
-        switch_row(ui, "Press Return at the end", note, &mut form.enter, focus);
+        let note = tr("Return may submit a form or run a command on the Mac.");
+        switch_row(ui, tr("Press Return at the end"), note, &mut form.enter, focus);
     });
     ui.add_space(6.0);
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
         widgets::icon(ui, icons::INFO, 15.0, theme::TEXT_FAINT);
-        paragraph(ui, CAPS_LOCK, theme::SMALL, theme::TEXT_FAINT);
+        paragraph(ui, tr(CAPS_LOCK), theme::SMALL, theme::TEXT_FAINT);
     });
     // Editing a completed plan returns to the initial state.
     let changed = edited || (form.current, form.switch, form.enter) != before;
@@ -276,7 +277,7 @@ fn text_field(ui: &mut Ui, form: &mut Form, editable: bool) -> bool {
         ui.set_width(ui.available_width());
         let area = egui::ScrollArea::vertical().id_salt("typetext-text").max_height(row * TEXT_ROWS as f32);
         area.show(ui, |ui| {
-            let hint = RichText::new("Paste with Ctrl+V or type here").color(theme::TEXT_FAINT);
+            let hint = RichText::new(tr("Paste with Ctrl+V or type here")).color(theme::TEXT_FAINT);
             let edit = TextEdit::multiline(&mut form.text)
                 .id(field_id())
                 .font(font)
@@ -313,12 +314,12 @@ fn pills(ui: &mut Ui, form: &Form, s: &Summary, state: &State) {
         }
         if state.layouts.len() > 1 && s.chars > 0 {
             if s.needs_switch {
-                pill(ui, "Mixed languages. Enable automatic switching.", true);
+                pill(ui, tr("Mixed languages. Enable automatic switching."), true);
             } else if s.switches > 0 {
-                let what = count(s.switches, ["layout switch", "layout switches"]);
-                pill(ui, &format!("{what} — {}\u{a0}Space", icons::CHEVRON_UP), false);
+                let what = count(s.switches, [tr("layout switch"), tr("layout switches")]);
+                pill(ui, &message("{0} — {1} Space", &[&what, &icons::CHEVRON_UP]), false);
             } else {
-                pill(ui, "one input source", false);
+                pill(ui, tr("one input source"), false);
             }
         }
         if !s.skipped.is_empty() {
@@ -327,12 +328,12 @@ fn pills(ui: &mut Ui, form: &Form, s: &Summary, state: &State) {
         if let Some(n) = form.clipped {
             pill(
                 ui,
-                &format!("Clipboard contains {}. Showing the first {}.", count(n, SYMBOLS), number(MAX_TEXT)),
+                &message("Clipboard contains {0}. Showing the first {1}.", &[&count(n, SYMBOLS), &number(MAX_TEXT)]),
                 true,
             );
         }
         if !state.online {
-            pill(ui, "Mac disconnected", true);
+            pill(ui, tr("Mac disconnected"), true);
         }
     });
 }
@@ -358,10 +359,10 @@ fn skipped(ui: &Ui, skipped: &[char]) -> String {
     });
     let what = count(skipped.len(), SYMBOLS);
     if shown.is_empty() {
-        format!("Skipping {what}")
+        message("Skipping {0}", &[&what])
     } else {
         let more = if shown.len() < skipped.len() { " …" } else { "" };
-        format!("Skipping {what}: {}{more}", shown.join(" "))
+        message("Skipping {0}: {1}{2}", &[&what, &shown.join(" "), &more])
     }
 }
 
@@ -370,8 +371,9 @@ fn layout_row(ui: &mut Ui, form: &mut Form, state: &State, focus: Focus) {
     let segments: Vec<Segment> = state.layouts.iter().map(|l| Segment::new(l.name)).collect();
     let mut selected = form.current.min(segments.len().saturating_sub(1));
     let size = vec2(Segments::new(&mut 0, &segments).natural_width(ui), theme::SMALL_BUTTON_HEIGHT + 6.0);
-    let note = "Check the active input source in the Mac menu bar. The Mac uses that layout to interpret keystrokes.";
-    row(ui, "Current Mac layout", note, size, Sense::hover(), focus, |ui, rect, _| {
+    let note =
+        tr("Check the active input source in the Mac menu bar. The Mac uses that layout to interpret keystrokes.");
+    row(ui, tr("Current Mac layout"), note, size, Sense::hover(), focus, |ui, rect, _| {
         let builder = UiBuilder::new().id_salt("typetext-layout").max_rect(rect);
         let response = ui.new_child(builder).add(Segments::new(&mut selected, &segments));
         let focused = ui.memory(|m| m.focused());
@@ -451,11 +453,11 @@ fn row<R>(
 /// focus.
 fn editing_footer(ui: &mut Ui, form: &mut Form, state: &State, s: &Summary, focus: Focus, out: &mut Out) {
     let why = if !state.online {
-        Some("Mac disconnected")
+        Some(tr("Mac disconnected"))
     } else if state.busy {
-        Some("Releasing keys from the previous session")
+        Some(tr("Releasing keys from the previous session"))
     } else if !s.any {
-        Some("Nothing to type")
+        Some(tr("Nothing to type"))
     } else {
         None
     };
@@ -463,9 +465,9 @@ fn editing_footer(ui: &mut Ui, form: &mut Form, state: &State, s: &Summary, focu
     let nothing_focused = ui.memory(|m| m.focused()).is_none();
     ui.horizontal(|ui| {
         ui.set_min_height(theme::BUTTON_HEIGHT);
-        caption(ui, "Typing speed", theme::SMALL, theme::TEXT_FAINT);
+        caption(ui, tr("Typing speed"), theme::SMALL, theme::TEXT_FAINT);
         let mut speed = (form.speed == Speed::Slow) as usize;
-        let speeds = [Segment::new("Normal"), Segment::new("Slow")];
+        let speeds = [Segment::new(tr("Normal")), Segment::new(tr("Slow"))];
         let response = ui.add(Segments::new(&mut speed, &speeds));
         let focused = ui.memory(|m| m.focused());
         ring(ui, response.rect, focus, focused.is_some_and(|f| segment_focused(&response, 2, f)));
@@ -473,16 +475,16 @@ fn editing_footer(ui: &mut Ui, form: &mut Form, state: &State, s: &Summary, focu
         form.speed = if speed == 1 { Speed::Slow } else { Speed::Normal };
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let start = ui.add_enabled(why.is_none(), Button::new("Type").icon(icons::KEYBOARD).suggested());
+            let start = ui.add_enabled(why.is_none(), Button::new(tr("Type")).icon(icons::KEYBOARD).suggested());
             ring(ui, start.rect, focus, start.has_focus());
-            remember(ui, "Type", start.rect);
+            remember(ui, tr("Type"), start.rect);
             let start = match why {
                 Some(why) => start.on_disabled_hover_text(why),
-                None => start.on_hover_text("Type on Mac — Enter"),
+                None => start.on_hover_text(tr("Type on Mac — Enter")),
             };
-            let cancel = ui.add(Button::new("Cancel"));
+            let cancel = ui.add(Button::new(tr("Cancel")));
             ring(ui, cancel.rect, focus, cancel.has_focus());
-            remember(ui, "Cancel", cancel.rect);
+            remember(ui, tr("Cancel"), cancel.rect);
             if cancel.clicked() {
                 out.close = true;
             }
@@ -503,7 +505,7 @@ fn typing_footer(ui: &mut Ui, state: &State, (done, total): (usize, usize), focu
     col.spacing_mut().item_spacing.y = 0.0;
     let (line, _) = col.allocate_exact_size(vec2(column.width(), 18.0), Sense::hover());
     let painter = col.painter();
-    painter.text(line.left_center(), Align2::LEFT_CENTER, "Typing on Mac…", theme::body(13.5), theme::TEXT);
+    painter.text(line.left_center(), Align2::LEFT_CENTER, tr("Typing on Mac…"), theme::body(13.5), theme::TEXT);
     let progress = format!("{} / {}", number(done), number(total));
     painter.text(line.right_center(), Align2::RIGHT_CENTER, progress, theme::mono(12.5), theme::TEXT_DIM);
     col.add_space(8.0);
@@ -515,7 +517,7 @@ fn typing_footer(ui: &mut Ui, state: &State, (done, total): (usize, usize), focu
     col.add_space(8.0);
     col.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-        caption(ui, "Leave the Mac idle. To stop, press", 12.0, theme::TEXT_FAINT);
+        caption(ui, tr("Leave the Mac idle. To stop, press"), 12.0, theme::TEXT_FAINT);
         ui.add(widgets::Key("Esc"));
         caption(ui, "or", 12.0, theme::TEXT_FAINT);
         ui.add(widgets::Key(state.release_name));
@@ -526,9 +528,9 @@ fn typing_footer(ui: &mut Ui, state: &State, (done, total): (usize, usize), focu
         pos2(rect.right() - STOP, rect.center().y - theme::BUTTON_HEIGHT / 2.0),
         vec2(STOP, theme::BUTTON_HEIGHT),
     );
-    let stop = ui.put(button, Button::new("Stop").width(STOP));
+    let stop = ui.put(button, Button::new(tr("Stop")).width(STOP));
     ring(ui, stop.rect, focus, stop.has_focus());
-    remember(ui, "Stop", stop.rect);
+    remember(ui, tr("Stop"), stop.rect);
     if stop.clicked() {
         out.commands.push(Command::TypeText(false));
     }
@@ -539,12 +541,14 @@ fn finished_footer(ui: &mut Ui, form: &mut Form, finished: (usize, usize, bool, 
     let (done, total, enter, end) = finished;
     let (fill, icon, text) = match end {
         End::Done => {
-            let enter = if enter { " and Return" } else { "" };
-            (theme::SUCCESS, icons::CHECK, format!("Done — typed {}{enter}", count(total, SYMBOLS)))
+            let enter = if enter { tr(" and Return") } else { "" };
+            (theme::SUCCESS, icons::CHECK, message("Done — typed {0}{1}", &[&count(total, SYMBOLS), &enter]))
         }
-        End::Stopped => (theme::WARNING, icons::PAUSE, format!("Stopped — typed {} {}", number(done), of(total))),
+        End::Stopped => {
+            (theme::WARNING, icons::PAUSE, message("Stopped — typed {0} {1}", &[&number(done), &of(total)]))
+        }
         End::Lost => {
-            (theme::ERROR, icons::BLUETOOTH_OFF, format!("Disconnected — typed {} {}", number(done), of(total)))
+            (theme::ERROR, icons::BLUETOOTH_OFF, message("Disconnected — typed {0} {1}", &[&number(done), &of(total)]))
         }
     };
     let (enter, ctrl_enter) = enter_pressed(ui);
@@ -559,12 +563,12 @@ fn finished_footer(ui: &mut Ui, form: &mut Form, finished: (usize, usize, bool, 
         remember(ui, "result", badge);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
-            let close = ui.add(Button::new("Done").suggested());
+            let close = ui.add(Button::new(tr("Done")).suggested());
             ring(ui, close.rect, focus, close.has_focus());
-            remember(ui, "Done", close.rect);
-            let again = ui.add(Button::new("Try again"));
+            remember(ui, tr("Done"), close.rect);
+            let again = ui.add(Button::new(tr("Try again")));
             ring(ui, again.rect, focus, again.has_focus());
-            remember(ui, "Try again", again.rect);
+            remember(ui, tr("Try again"), again.rect);
             if close.clicked() || ctrl_enter || (enter && nothing_focused) {
                 out.close = true;
             }
@@ -660,12 +664,12 @@ fn number(n: usize) -> String {
 /// Use the singular only for one.
 fn count(n: usize, forms: [&str; 2]) -> String {
     let form = if n == 1 { forms[0] } else { forms[1] };
-    format!("{} {form}", number(n))
+    format!("{} {}", number(n), tr(form))
 }
 
 /// Format the total in a progress message.
 fn of(n: usize) -> String {
-    format!("of {}", count(n, SYMBOLS))
+    message("of {0}", &[&count(n, SYMBOLS)])
 }
 
 /// Estimate typing duration in seconds or minutes.
@@ -972,7 +976,8 @@ mod tests {
         theme::install(&ctx);
         let _ = ctx.run_ui(RawInput::default(), |_| {});
         ctx.fonts_mut(|fonts| {
-            for text in [INTRO, CAPS_LOCK, "≈ 3.5 s · 2 layout switches — \u{e070} Space · Typing on Mac… 12 / 70"]
+            for text in
+                [tr(INTRO), tr(CAPS_LOCK), "≈ 3.5 s · 2 layout switches — \u{e070} Space · Typing on Mac… 12 / 70"]
             {
                 assert!(fonts.has_glyphs(&theme::body(theme::SMALL), text), "{text}");
             }

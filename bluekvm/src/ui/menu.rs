@@ -3,6 +3,7 @@
 //! F10 focuses the first item. Use arrows to navigate, Enter to activate and Esc to dismiss. Switch key + K
 //! jumps to Mac shortcuts.
 
+use crate::i18n::{message, tr};
 use egui::{
     Align2, Color32, Context, CornerRadius, FocusDirection, Frame, Id, Key, Margin, PopupCloseBehavior, Rect,
     RectAlign, Response, Sense, Shadow, Stroke, Ui, Vec2, pos2, vec2,
@@ -107,7 +108,7 @@ pub fn show(button: &Response, state: &State) -> Vec<Command> {
 fn rows(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
     let keyboard = ui.ctx().data_mut(|d| d.remove_temp::<bool>(keyboard_id())).unwrap_or(false);
     // Start with actions and focus the first one on keyboard activation.
-    let type_text = item(ui, "Type clipboard text…", "");
+    let type_text = item(ui, tr("Type clipboard text…"), "");
     if type_text.clicked() {
         commands.push(Command::Open(Dialog::TypeText));
         ui.close();
@@ -120,28 +121,28 @@ fn rows(ui: &mut Ui, state: &State, commands: &mut Vec<Command>) {
         commands.push(Command::Snapshot);
         ui.close();
     }
-    let mini = item(ui, "Mini window", "");
+    let mini = item(ui, tr("Mini window"), "");
     if mini.clicked() {
         commands.push(Command::Mini(true));
         ui.close();
     }
     separator(ui);
-    let awake = switch_item(ui, "Keep Mac awake", state.awake);
+    let awake = switch_item(ui, tr("Keep Mac awake"), state.awake);
     if awake.clicked() {
         commands.push(Command::StayAwake(!state.awake));
     }
-    if switch_item(ui, "Mac audio", state.sound).clicked() {
+    if switch_item(ui, tr("Mac audio"), state.sound).clicked() {
         commands.push(Command::Sound(!state.sound));
     }
     separator(ui);
     mac_keys(ui, state.online, commands);
     separator(ui);
-    let hold = format!("hold {}", state.key);
+    let hold = message("hold {0}", &[&state.key]);
     let items = [
-        ("Pair again…", "", Command::Open(Dialog::Setup(Step::Pair))),
-        ("Settings…", "", Command::Open(Dialog::Settings)),
-        ("Keyboard shortcuts", hold.as_str(), Command::Open(Dialog::Shortcuts)),
-        ("About bluekvm", "", Command::Open(Dialog::About)),
+        (tr("Pair again…"), "", Command::Open(Dialog::Setup(Step::Pair))),
+        (tr("Settings…"), "", Command::Open(Dialog::Settings)),
+        (tr("Keyboard shortcuts"), hold.as_str(), Command::Open(Dialog::Shortcuts)),
+        (tr("About bluekvm"), "", Command::Open(Dialog::About)),
     ];
     for (label, shortcut, command) in items {
         if item(ui, label, shortcut).clicked() {
@@ -156,7 +157,7 @@ fn mac_keys(ui: &mut Ui, online: bool, commands: &mut Vec<Command>) {
     let mut expanded = ui.data(|d| d.get_temp::<bool>(expanded_id())).unwrap_or(false);
     let focus = ui.ctx().data_mut(|d| d.remove_temp::<bool>(mac_keys_id())).unwrap_or(false);
     let (left, right) = ui.input(|i| (i.key_pressed(Key::ArrowLeft), i.key_pressed(Key::ArrowRight)));
-    let header = item(ui, "Mac shortcuts", "");
+    let header = item(ui, tr("Mac shortcuts"), "");
     if focus && !online {
         header.request_focus();
     }
@@ -164,7 +165,7 @@ fn mac_keys(ui: &mut Ui, online: bool, commands: &mut Vec<Command>) {
     let chevron = if expanded { icons::CHEVRON_DOWN } else { icons::CHEVRON_RIGHT };
     widgets::paint_icon(ui, pos2(rect.right() - theme::PAD - 8.0, rect.center().y), chevron, 16.0, theme::TEXT_FAINT);
     if !online {
-        paint_shortcut(ui, rect.right() - theme::PAD - 24.0, rect, "Mac disconnected");
+        paint_shortcut(ui, rect.right() - theme::PAD - 24.0, rect, tr("Mac disconnected"));
     }
     if header.clicked() || (header.has_focus() && (right && !expanded || left && expanded)) {
         expanded = !expanded;
@@ -192,7 +193,7 @@ fn mac_keys(ui: &mut Ui, online: bool, commands: &mut Vec<Command>) {
             header.request_focus();
         }
         if !online {
-            response.on_hover_text("Connect the Mac to send shortcuts");
+            response.on_hover_text(tr("Connect the Mac to send shortcuts"));
         }
     }
 }
@@ -202,9 +203,9 @@ fn snapshot_item(ui: &mut Ui, picture: bool) -> Response {
     let response = row(ui, picture);
     let rect = response.rect;
     let color = if picture { theme::TEXT } else { theme::TEXT_FAINT };
-    paint_label(ui, rect, theme::PAD, "Take screenshot", color);
+    paint_label(ui, rect, theme::PAD, tr("Take screenshot"), color);
     if !picture {
-        paint_shortcut(ui, rect.right() - theme::PAD, rect, "no video");
+        paint_shortcut(ui, rect.right() - theme::PAD, rect, tr("no video"));
     }
     response
 }
@@ -212,10 +213,10 @@ fn snapshot_item(ui: &mut Ui, picture: bool) -> Response {
 /// Report file and clipboard outcomes separately. Log failure details.
 pub fn snapshot_toast(file: Option<&std::path::Path>, copied: bool) -> String {
     match (file.map(super::header::short_path), copied) {
-        (Some(path), true) => format!("Screenshot copied and saved to {path}"),
-        (Some(path), false) => format!("Saved to {path}. Clipboard copy failed. See log."),
-        (None, true) => "Screenshot copied. Could not save the file. See log.".into(),
-        (None, false) => "Screenshot failed. See log.".into(),
+        (Some(path), true) => message("Screenshot copied and saved to {0}", &[&path]),
+        (Some(path), false) => message("Saved to {0}. Clipboard copy failed. See log.", &[&path]),
+        (None, true) => tr("Screenshot copied. Could not save the file. See log.").into(),
+        (None, false) => tr("Screenshot failed. See log.").into(),
     }
 }
 
@@ -224,9 +225,9 @@ fn label(key: MacKey) -> &'static str {
     match key {
         MacKey::MissionControl => "Mission Control",
         MacKey::Spotlight => "Spotlight",
-        MacKey::InputSource => "Switch input source",
-        MacKey::ForceQuit => "Force Quit…",
-        MacKey::Lock => "Lock Mac",
+        MacKey::InputSource => tr("Switch input source"),
+        MacKey::ForceQuit => tr("Force Quit…"),
+        MacKey::Lock => tr("Lock Mac"),
     }
 }
 
@@ -247,16 +248,16 @@ pub fn sent(key: MacKey) -> String {
     let what = match key {
         MacKey::MissionControl => "Mission Control",
         MacKey::Spotlight => "Spotlight",
-        MacKey::InputSource => "switch input source",
-        MacKey::ForceQuit => "force quit",
-        MacKey::Lock => "lock screen",
+        MacKey::InputSource => tr("switch input source"),
+        MacKey::ForceQuit => tr("force quit"),
+        MacKey::Lock => tr("lock screen"),
     };
     format!("Mac shortcut for {what} — {}", sign(key))
 }
 
 /// Confirm the new wake behavior.
 pub fn awake_toast(awake: bool) -> &'static str {
-    if awake { "Mac will stay awake while bluekvm is open" } else { "Mac can sleep normally" }
+    if awake { tr("Mac will stay awake while bluekvm is open") } else { tr("Mac can sleep normally") }
 }
 
 /// Hover moves focus to the row so subsequent arrow navigation starts there.

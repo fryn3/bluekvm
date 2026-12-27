@@ -178,7 +178,16 @@ fn fonts() -> FontDefinitions {
         fonts.font_data.insert("arrows".into(), Arc::new((**hack).clone().tweak(tweak)));
     }
     // Register Lucide before Hack because their private codepoints overlap.
-    let text = ["noto".to_string(), icons::INLINE.to_string(), "arrows".to_string()];
+    let mut text = vec!["noto".to_string(), icons::INLINE.to_string(), "arrows".to_string()];
+    // The compact subsets cover the interface and the endonyms in the language list.
+    for (name, data) in [
+        ("zh", &include_bytes!("../../assets/ui-zh.ttf")[..]),
+        ("ja", &include_bytes!("../../assets/ui-ja.ttf")[..]),
+        ("ko", &include_bytes!("../../assets/ui-ko.ttf")[..]),
+    ] {
+        fonts.font_data.insert(name.into(), font(data));
+        text.push(name.to_string());
+    }
     if let Some(family) = fonts.families.get_mut(&FontFamily::Proportional) {
         family.splice(0..0, text.clone());
     }
