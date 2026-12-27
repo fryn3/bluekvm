@@ -1,4 +1,4 @@
-; Build with Inno Setup 6 after cargo build --locked --profile dist.
+; Build with bluekvm/packaging/windows.ps1 and Inno Setup 6.
 #ifndef AppVersion
   #error Supply /DAppVersion with the Cargo workspace version
 #endif

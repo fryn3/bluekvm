@@ -60,6 +60,55 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  windows-installer:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install packaging dependencies
+        shell: pwsh
+        run: |
+          choco install nasm --yes --no-progress
+          if ($LASTEXITCODE) { throw 'NASM installation failed.' }
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:ProgramFiles\NASM"
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+          }
+      - name: Build the per-user installer
+        run: pwsh -NoProfile -File bluekvm/packaging/windows.ps1
+      - name: Install, verify and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Get-Item target/packages/*-windows-x64-setup.exe).FullName
+          $arguments = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'
+          $result = Start-Process -FilePath $setup -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
+          if ($result.ExitCode) { throw 'Setup failed.' }
+          $dir = "$env:LOCALAPPDATA\Programs\bluekvm"
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'bluekvm.lnk'
+          if (!(Test-Path "$dir\NOTICES.txt") -or !(Test-Path $shortcut)) { throw 'Incomplete installation.' }
+          $env:BLUEKVM_EXE = "$dir\bluekvm.exe"
+          @'
+          import os, subprocess, tomllib
+          from pathlib import Path
+          exe = Path(os.environ["BLUEKVM_EXE"])
+          version = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]["package"]["version"]
+          reported = subprocess.check_output([exe, "--version"], timeout=15).strip().decode()
+          assert reported == "bluekvm " + version, reported
+          assert b"vcruntime140.dll" not in exe.read_bytes().lower()
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'The installed executable failed verification.' }
+          $result = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
+          if ($result.ExitCode -or (Test-Path $env:BLUEKVM_EXE) -or (Test-Path $shortcut)) { throw 'Uninstall failed.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: windows-x64
+          path: target/packages/*-windows-x64-setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

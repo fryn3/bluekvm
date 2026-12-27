@@ -49,6 +49,14 @@ shortcuts. Close bluekvm before running it again to update. To run directly
 with the tools on `PATH`, use `cargo run --locked --release -- --no-bt --mute`
 for an initial video-only check.
 
+To create a redistributable Windows installer, install Inno Setup 6 and put
+CMake and NASM on your `PATH`. Run the following command from the repository
+root. The installer in `target/packages` includes the C++ runtime.
+
+```powershell
+powershell -NoProfile -File .\bluekvm\packaging\windows.ps1
+```
+
 **Pairing** requires a Bluetooth adapter and driver that support the BLE
 peripheral role. Close Windows Bluetooth settings so the Mac doesn't select
 the laptop's ordinary computer profile. Open bluekvm and select **Pair…**,
