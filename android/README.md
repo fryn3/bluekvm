@@ -1,0 +1,128 @@
+# bluekvm for Android
+
+[Project overview](../README.md) · [Desktop setup](../docs/setup.md) · [Gestures](#connect)
+
+**Use an Android tablet as a screen, keyboard and trackpad for your Mac mini.**
+Drag a Mac window by its title bar, switch to Trackpad and pinch to zoom.
+The enlarged view follows the pointer as it moves across the desktop.
+
+[![A Galaxy Tab A9 moves Mac windows, zooms in and follows the pointer between TextEdit and Displays.](../docs/media/android.webp)](../docs/media/android.mp4)
+
+[Watch the 30-second recording](../docs/media/android.mp4) · [See the Windows and Android demo](../docs/media/bluekvm.mp4)
+
+The recording shows a Galaxy Tab A9 controlling a real Mac mini over Classic
+Bluetooth. A script repeated touch gestures through the app. The aqua dots
+show finger positions. The gold ring highlights the Mac pointer.
+
+You need Android 9 or later, a 64-bit ARM or x86 device, USB host mode for
+video and a supported Bluetooth peripheral role for input.
+
+## Build
+
+Set `JAVA_HOME` and `ANDROID_HOME`. The build scripts also look in
+`~/Android/jdk-21` and `~/Android/Sdk`. With JDK 21, Android command-line
+tools and NASM on your path, install the matching SDK components.
+
+```sh
+sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.31.6"
+```
+
+Run the script for your platform from the **repository root**.
+
+```bash
+./android/build.sh
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\android\build.ps1
+```
+
+Each script runs JVM tests and writes a debug APK to `android/bluekvm.apk`.
+Install it on your own device with `adb install -r android/bluekvm.apk`.
+The first build downloads Gradle, Maven dependencies and three native source
+archives. [Gradle](app/build.gradle.kts) checks the archives against pinned
+SHA-256 values. The [CMake build](app/src/main/cpp/CMakeLists.txt) targets
+`arm64-v8a` and `x86_64`.
+
+## Connect
+
+1. Connect the Mac's HDMI output to the capture card and the card to the tablet's
+   USB port. If needed, use an OTG adapter. Open bluekvm and grant USB access.
+   Camera permission is for the UVC stream, Nearby devices for Bluetooth and
+   Microphone for the card's audio input. You can decline audio.
+2. Choose **Pair…** and follow the banner. In macOS **System Settings →
+   Bluetooth**, connect to the device shown in the banner. Keep a mouse
+   available on the Mac for this first connection.
+3. Choose **Trackpad** for relative motion or **Touch** for
+   direct positioning. Pinch to zoom the local view. A three-finger tap opens
+   the keyboard. Cmd, Option, Ctrl and Shift can stay pressed for the next key.
+4. To disconnect, use **Quit bluekvm** in the notification or press Back
+   twice. Backgrounding the app can keep the Bluetooth link active.
+
+| Gesture | Trackpad | Touch |
+| --- | --- | --- |
+| One-finger drag | Move pointer | Move pointer, or pan when zoomed |
+| Tap | Click at pointer | Click at finger |
+| Long press | Right-click at pointer | Right-click at finger |
+| Tap, then drag | Drag an item | Drag an item |
+| Pinch | Zoom around the fingers | Zoom around the fingers |
+| Drag while zoomed | Follow the pointer at the edge | Pan the picture |
+| Three-finger tap | Toggle keyboard | Toggle keyboard |
+| Two-finger swipe | Scroll | Scroll |
+| Three-finger swipe | Send Ctrl + arrow | Send Ctrl + arrow |
+
+Tap **Fit** to return to the full desktop.
+
+Leave the Bluetooth setting on **Automatic** for the first connection. On
+the Galaxy Tab A9 used for the recording, Classic Bluetooth worked. Forcing
+Bluetooth LE connected the tablet but did not deliver input in that session.
+The Redmi Note 11 Pro has also been tested with Classic Bluetooth.
+
+Video and input work independently. Try 720p if 1080p feels slow.
+
+## Development
+
+Run these commands inside `android/`. On Windows use `.\gradlew.bat`.
+
+```bash
+./gradlew testDebugUnitTest lintDebug assembleDebug
+./gradlew -PnoNative testDebugUnitTest
+./gradlew assembleRelease
+```
+
+`-PnoNative` is for JVM tests without the native video build. The release
+APK is unsigned. The debug key is for local testing only. Review the
+[third-party terms](../THIRD_PARTY.md) before distributing binaries.
+
+For a test device whose USB port is occupied, use Android's **Wireless
+debugging** and `adb pair` with the pairing address shown on the device.
+`./adb-wifi.sh` can then locate it via mDNS. Do not include pairing codes,
+device addresses or raw logcat output in a public issue.
+
+### Optional diagnostics
+
+The default builds leave both features below off. Enable only the one you
+need in a temporary debug build, on a dedicated test device.
+
+| Gradle option | What it enables |
+| --- | --- |
+| `-PsaveFrames=true` | [Diagnostics](app/src/main/java/io/github/bluekvm/video/Diagnostics.kt) can overwrite the app's `files/mac.jpg` with a captured Mac frame every two seconds. |
+| `-PtestInput=true` | The launcher accepts [test scripts](app/src/main/java/io/github/bluekvm/ui/TestGestures.kt) via intent extras. They can send real input, change settings and write test events to logs. Other apps can also send intents. |
+
+Keep these builds off shared devices. Rebuild without the options when
+finished. Remove any saved test frame separately. Release builds disable
+both features regardless of the Gradle options.
+
+### Implementation notes
+
+- [Gestures](app/src/main/java/io/github/bluekvm/input/Gestures.kt) maps touch events to actions.
+  [InputController](app/src/main/java/io/github/bluekvm/input/InputController.kt) sends
+  keyboard and absolute pointer reports through the [Bluetooth transports](app/src/main/java/io/github/bluekvm/link).
+- [Capture](app/src/main/java/io/github/bluekvm/video/Capture.kt) obtains the USB file descriptor.
+  [Native code](app/src/main/cpp/uvc_jni.cpp) decodes MJPEG directly into a window buffer.
+  On the Tab A9, cancelling live transfers during a format change caused device restarts.
+  [Stream shutdown](app/src/main/cpp/uvc_stop.c) stops submitting new transfers, drains
+  the queue and halts the card before closing the connection.
+- [MacSound](app/src/main/java/io/github/bluekvm/audio/MacSound.kt) checks the audio route
+  when the card is unplugged. [LeLink](app/src/main/java/io/github/bluekvm/link/LeLink.kt)
+  handles macOS rediscovery of HID services across app restarts.

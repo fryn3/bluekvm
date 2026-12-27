@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d8cf0"/>
+      <stop offset="1" stop-color="#1c5fc4"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#bg)"/>
+  <!-- Monitor -->
+  <rect x="22" y="28" width="84" height="56" rx="6" fill="#f5f8fc"/>
+  <rect x="28" y="34" width="72" height="44" rx="2" fill="#1d2633"/>
+  <path d="M56 84h16l3 12H53z" fill="#f5f8fc"/>
+  <rect x="44" y="94" width="40" height="6" rx="3" fill="#f5f8fc"/>
+  <!-- Bluetooth symbol -->
+  <path d="M56 49L72 63 64 70V42l8 7-16 14" fill="none" stroke="#5aa9ff"
+        stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

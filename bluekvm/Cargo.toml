@@ -1,0 +1,93 @@
+[package]
+name = "bluekvm"
+version = "0.4.0"
+description = "Use a Linux or Windows laptop as a console for a Mac over HDMI capture and Bluetooth HID"
+authors = ["Mger Karapetyan"]
+repository = "https://github.com/fryn3/bluekvm"
+readme = "../README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+clap = { version = "4", features = ["derive"] }
+egui = { version = "0.37", features = ["default_fonts"] }
+egui-wgpu = { version = "0.37", default-features = false }
+log = "0.4"
+memchr = "2.8.3"
+# Encode clipboard screenshots as PNG.
+png = "0.18"
+pollster = "0.4"
+sdl3 = { version = "0.22", features = ["build-from-source-static", "raw-window-handle"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+turbojpeg-sys = { version = "1.2", default-features = false, features = ["cmake", "require-simd"] }
+wgpu = "30"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Capture card audio (audio/alsa.rs).
+alsa = "0.12"
+# Listen for logind events over zbus (lock.rs).
+futures-core = "0.3"
+libc = "0.2.191"
+v4l = "0.14"
+zbus = "6"
+
+# Match wgpu-hal to avoid compiling multiple versions of windows.
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+    "Devices_Bluetooth",
+    "Devices_Bluetooth_GenericAttributeProfile",
+    "Devices_Enumeration",
+    "Devices_Radios",
+    "Foundation",
+    "Foundation_Collections",
+    "Storage_Streams",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Performance",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+zune-jpeg = "0.5"
+
+# Debian packages are built by bluekvm/packaging/deb.sh.
+[package.metadata.packager]
+product-name = "bluekvm"
+identifier = "io.github.bluekvm"
+description = "Control a Mac with your laptop over HDMI capture and Bluetooth"
+long-description = "Use your laptop as a screen, keyboard and mouse for a Mac. Connect an HDMI capture card for video and audio, then pair over Bluetooth HID. No software is needed on the Mac."
+authors = ["Mger Karapetyan"]
+category = "Utility"
+icons = ["packaging/icons/*.png"]
+formats = ["deb"]
+before-packaging-command = "cargo build --locked --profile dist"
+binaries-dir = "../target/dist"
+out-dir = "../target/packages"
+binaries = [{ path = "bluekvm", main = true }]
+
+[package.metadata.packager.deb]
+depends = ["libwayland-client0", "libdecor-0-0", "libxkbcommon0", "libvulkan1", "bluez", "pkexec", "libasound2t64 | libasound2"]
+desktop-template = "packaging/bluekvm.desktop"
+section = "utils"
+files = { "packaging/io.github.bluekvm.pair.policy" = "usr/share/polkit-1/actions/io.github.bluekvm.pair.policy" }

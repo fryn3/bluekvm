@@ -1,0 +1,24 @@
+target/
+.publication/
+
+# Local tools and earlier Python builds
+.venv/
+.ruff_cache/
+__pycache__/
+*.egg-info/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Settings, diagnostic captures and signing material
+/.env
+/config.json
+/mac/
+/frames/
+/rows.csv
+*.log
+*.ppm
+*.keystore
+*.jks
+*.p12
+key.properties

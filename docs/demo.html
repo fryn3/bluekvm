@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>bluekvm — From a key press to a pixel</title>
+<style>
+  :root { color-scheme: light; --ink:#12223b; --accent:#1657df; --line:#dbe4ef; }
+  * { box-sizing:border-box }
+  body { margin:0; color:var(--ink); background:#f0f4fa; font:16px/1.5 system-ui,sans-serif }
+  main { width:min(1120px, 96vw, 140vh); margin:clamp(12px,4vh,50px) auto }
+  section { background:white; border:1px solid #cbd8e9; border-radius:20px; overflow:hidden;
+            box-shadow:0 16px 54px -30px #203f7750 }
+  canvas { display:block; width:100%; height:auto; aspect-ratio:16/9 }
+  #caption { display:none }
+  button,select { color:inherit; font:inherit; background:white; cursor:pointer; border:1px solid var(--line);
+    border-radius:9px; padding:.48em .85em }
+  button:hover, select:hover,button[aria-pressed=true] { background:#edf4ff; color:#1148be; border-color:#bdd0fc }
+  :focus-visible { outline:3px solid #185efc; outline-offset:2px }
+  #play { color:white; background:var(--accent); width:5.6em; border-color:var(--accent) }
+  .bar,nav,footer { display:flex; align-items:center; gap:12px }
+  .bar { padding:15px clamp(12px,3vw,28px); border-top:1px solid var(--line) }
+  input { flex:1; min-width:0; cursor:pointer; accent-color:var(--accent) }
+  output { font-variant-numeric:tabular-nums; font-size:14px }
+  footer,nav { flex-wrap:wrap; margin-top:16px; gap:8px; font-size:14px }
+  footer { justify-content:space-between; color:#475b79 }
+  nav label { margin-left:auto }
+  nav select { margin-left:8px }
+  details { margin-top:16px; font-size:14px; color:#475b79 }
+  summary { cursor:pointer; font-weight:600 }
+  @media(max-width:720px) { nav label { margin:4px 0 0; width:100% } main { width:98vw }
+    .picture { aspect-ratio:1280/557; overflow:hidden }
+    #caption { display:block; background:#0e1f3c; color:#c6d8ef; padding:14px 16px; font-size:15px }
+    #caption strong { display:block; margin-bottom:4px; line-height:1.3; font-size:18px; color:white }
+    #metric { display:block; color:#8ff4dd; margin-top:4px }
+    nav,details,footer { padding:0 8px } .bar { gap:6px } button { padding:.45em .65em } }
+</style>
+<main>
+  <section aria-label="Animated walkthrough">
+    <div class="picture">
+      <canvas width="1920" height="1080" role="img" aria-label="Mac mini sends HDMI video through a USB capture card to a laptop or tablet. Keyboard and mouse reports travel back over Bluetooth."></canvas>
+    </div>
+    <div id="caption"><strong></strong><span></span><span id="metric"></span></div>
+    <div class="bar">
+      <button id="play" type="button">Pause</button>
+      <input type="range" min="0" max="31" value="0" step="0.05" aria-label="Time in seconds">
+      <output>0:00 / 0:31</output>
+    </div>
+  </section>
+  <nav aria-label="Jump to chapter">
+    <button data-start="0">01 &nbsp; Hardware</button>
+    <button data-start="6">02 &nbsp; Keyboard</button>
+    <button data-start="12">03 &nbsp; Touch</button>
+    <button data-start="17">04 &nbsp; Decoder</button>
+    <button data-start="26">05 &nbsp; Rendering</button>
+    <label>Capture<select aria-label="Choose a recorded workload">
+      <option value="typing">Typing</option>
+      <option value="cursor">Mouse movement</option>
+      <option value="scrolldoc">Document scroll</option>
+      <option value="yescat">Terminal flood</option>
+    </select></label>
+  </nav>
+  <footer>
+    <span>Hardware simulation · real row counts from a Mac mini</span>
+    <span>bluekvm &nbsp; / &nbsp; Mger Karapetyan</span>
+  </footer>
+  <details><summary>Transcript and measurement notes</summary>
+    <p>A capture card takes HDMI video and audio from a Mac mini and delivers them over USB.
+      The laptop acts as a Bluetooth keyboard and mouse. Right Ctrl switches input between the laptop and the Mac.
+      On Android a tap can place the pointer, and a two-finger swipe scrolls the page.</p>
+    <p>The desktop decoder compares each row of compressed JPEG blocks with the same row four frames earlier.
+      This matches the repeating pattern of the HDMI signal in these recordings.
+      For the typing sample, 470 of 596 frames needed no decoding after warm-up.
+      Other workloads have different results. Choose a capture to compare the recordings.</p>
+    <p>Each sample contains 600 consecutive MJPEG frames at 1920 × 1080, 60 fps, from a UGREEN CM716.
+      The chart plots the number of rows scheduled by the Rust decoder, including its three-frame hold.
+      The first four frames fill its history and are excluded. The animation compresses about ten seconds into nine.
+      The last scene illustrates two approaches I tried to reduce CPU and GPU load.
+      Mouse and keyboard activity in the earlier scenes is illustrative. No hardware access or network is required.</p>
+  </details>
+</main>
+<script>
+// The last column of the Rust rowdiff --trace output, after the first four frames.
+// Only counts are included. No screen pixels, filenames, key events or device IDs.
+const samples = {
+  typing: [
+    135,135,135,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,10,10,10,10,9,9,9,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,8,8,8,8,7,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    18,21,21,21,21,19,17,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,15,17,17,17,17,16,15,0,0,0,0,0,0,0,0,0,0,0,0,0
+  ],
+  cursor: [
+    135,135,135,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,7,11,11,11,11,11,15,12,8,8,12,12,12,8,8,8,8,0,0,4,4,4,4,4,8,15,16,16,16,20,19,14,8,12,12,12,8,8,8,8,8,8,8,12,13,14,14,14,14,14,
+    9,8,12,12,8,8,8,11,12,8,8,8,8,8,8,8,8,12,12,12,8,12,12,12,8,8,8,7,0,0,0,8,8,8,8,8,8,8,4,4,8,8,8,8,12,12,12,8,8,12,12,8,8,8,8,8,0,0,8,8,
+    8,8,8,8,8,8,0,7,8,21,21,21,22,22,14,13,0,0,8,8,8,8,12,12,12,8,8,8,8,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,7,7,7,7,7,7,7,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,2,2,2,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+  ],
+  scrolldoc: [
+    135,135,135,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,
+    6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,0,0,3,4,4,4,83,86,88,92,95,95,95,97,97,97,91,84,83,0,0,0,0,0,0,5,6,6,6,6,6,4,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,81,85,88,94,94,93,94,95,94,93,94,92,90,87,6,6,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,
+    84,89,91,92,93,92,97,97,97,90,86,83,80,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,85,87,88,91,92,94,92,95,96,94,94,93,89,86,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,5,6,6,6,6,6,4,0,0,0,0,0,0,0,0,0,0,0,0,0,86,91,92,94,94,94,96,96,96,92,90,85,85,0,0,0,5,6,6,6,6,6,4,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,79,80,87,91,93,95,99,94,93,91,90,86,84,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,89,
+    92,93,93,91,95,95,96,93,94,93,89,81,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,6,6,6,6,6,6,0,0,0,0,0,0,83,88,92,94,98,95,95,94,95,93,91
+  ],
+  yescat: [
+    135,135,135,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,
+    57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,
+    57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,57,57,57,
+    57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,
+    57,58,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,
+    57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,57,57,
+    57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,
+    57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,
+    57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,58,58,57,
+    57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,58,58,58,58,58,58,58,58,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57,57
+  ]
+};
+const labels = {typing:"Typing", cursor:"Mouse movement", scrolldoc:"Document scroll", yescat:"Terminal flood"};
+const duration = 31;
+const cuts = [0, 6, 12, 17, 26];
+const ink = "#10213C", steel = "#4A6280", blue = "#155CE6", teal = "#007764", white = "#FFFFFF";
+const clamp = t => Math.min(1, Math.max(0, t));
+function ease(t) { t = clamp(t); return t*t*(3-2*t); }
+function chapter(t) { return cuts.filter(s => t >= s).length - 1; }
+
+const captions=[
+  ["Use your laptop to control a Mac mini.","Video and audio travel through the capture card. Input travels back over Bluetooth."],
+  ["Tap Right Ctrl to switch control.","The Mac sees a Bluetooth keyboard and mouse. It needs no companion app."],
+  ["Plug the capture card into an Android tablet.","Two fingers scroll the page on the Mac. Pinch to zoom the view on the tablet."],
+  ["Decode only the rows that changed.","The HDMI pattern repeats every four frames. Compare matching frames to find changes."],
+  ["I tested several ways to reduce CPU and GPU load.","Mger Karapetyan     /     Rust, Kotlin, C++     /     github.com/fryn3/bluekvm"]
+];
+
+// All geometry is in 1280 × 720 design units, including the video export.
+function draw(c, time, dataKey = "typing", cover = false) {
+  const W = 1280, H = cover ? 562 : 720;
+  const part = cover ? 0 : chapter(time);
+  const t = time - cuts[part];
+  const tau = Math.PI * 2;
+  c.save();
+  c.scale(c.canvas.width / W, c.canvas.height / H);
+  function gradient(x, y, u, v, ...colors) {
+    const g = c.createLinearGradient(x,y,u,v);
+    colors.forEach((co,i) => g.addColorStop(i/(colors.length-1),co));
+    return g;
+  }
+  function stroke(col,w) { c.strokeStyle=col; c.lineWidth=w; c.stroke(); }
+  function fill(col) { c.fillStyle=col; c.fill(); }
+  function box(x,y,w,h,r,col,edge,border=1) {
+    c.beginPath(); c.roundRect(x,y,w,h,r); if(col) fill(col); if(edge) stroke(edge,border);
+  }
+  function oval(x,y,w,h,col) { c.beginPath(); c.ellipse(x,y,w,h,0,0,tau); fill(col); }
+  function line(x,y,u,v,col,w=1) { c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); stroke(col,w); }
+  function type(s,x,y,size,color=ink,weight=600,align="left",mono=false) {
+    c.font=weight+" "+size+"px "+(mono?'"Consolas", "Courier New", monospace':'"Segoe UI", "Helvetica Neue", Arial, sans-serif');
+    c.textAlign=align; c.textBaseline="middle"; c.fillStyle=color; c.fillText(s,x,y);
+  }
+  function scope(x,y,k,fn) { c.save(); c.translate(x,y); c.scale(k,k); fn(); c.restore(); }
+  function shadow(x,y,w,h,opacity=.26) {
+    c.save(); c.translate(x,y); c.scale(w,h);
+    const g=c.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,"rgba(22,49,88,"+opacity+")"); g.addColorStop(1,"rgba(22,49,88,0)");
+    oval(0,0,1,1,g); c.restore();
+  }
+  function bluetooth(x,y,k,col) {
+    scope(x,y,k,()=>{
+      c.beginPath(); c.moveTo(-6,-6); c.lineTo(6,5); c.lineTo(0,11); c.lineTo(0,-11);
+      c.lineTo(6,-5); c.lineTo(-6,6); stroke(col,2.2);
+    });
+  }
+  function brand() {
+    box(53,35,51,51,13,gradient(53,35,104,86,"#4087ff","#134acc"));
+    box(62,45,33,24,3,null,white,2.5);
+    line(73,75,84,75,white,2.5); line(78.5,70,78.5,74,white,2.5);
+    bluetooth(78.5,57,.7,white);
+    type("bluekvm",118,58,39,ink,700);
+  }
+  function mini() {
+    shadow(0,76,186,33,.38);
+    box(-125,36,250,37,16,"#1D2D42");
+    const side=gradient(-147,0,147,0,"#8092A9","#D9E3F0","#CAD6E6","#A3B2C6","#ADBCCD","#788CA7");
+    box(-147,-36,294,100,36,side,"#8192A9");
+    box(-147,-64,294,89,36,gradient(0,-66,20,28,"#D7E1ED","#FDFEFF","#CBD9E9"),"#ADC1D8");
+    box(-145,-62,290,85,35,null,"#FFFFFFCF",1.6);
+    line(-107,41,-94,41,"#1C2C44",6); line(-81,41,-68,41,"#1C2C44",6);
+    oval(-49,41,5,5,"#586880"); oval(-49,41,3.5,3.5,"#182A41");
+    oval(105,41,3.1,3.1,"#F9FEFF"); oval(105,41,1.9,1.9,white);
+  }
+  function dongle() {
+    shadow(0,40,107,18,.22);
+    box(-87,-12,174,24,4,"#798BA2");
+    box(-74,-20,148,44,6,"#273B54");
+    box(-62,-29,124,58,10,gradient(0,-29,0,29,"#3E5570","#16263D","#223650","#0C1A2B"));
+    line(-54,-24,55,-24,"#7891AF",1);
+    box(-47,-10,18,20,4,null,"#B1C5E2",2);
+    c.beginPath(); c.moveTo(-29,-4); c.lineTo(-21,-9); c.lineTo(-21,9); c.lineTo(-29,4); stroke("#B1C5E2",2);
+    type("UVC",10,0,17,"#DCEDFF",600,"center",true);
+    oval(45,0,3,3,"#72FFE2");
+  }
+  function arrow(x,y,dir,col,w=10) {
+    c.beginPath(); c.moveTo(x-dir*w,y-w*.7); c.lineTo(x,y); c.lineTo(x-dir*w,y+w*.7); stroke(col,3.4);
+  }
+  function signal(x,u,y,col,dir,clock) {
+    line(x,y,u,y,col,3);
+    const span=Math.abs(u-x);
+    const f=((clock*.85)%1+1)%1;
+    const p=(dir>0?x:u)+dir*(13+f*(span-26));
+    const pulse=c.createRadialGradient(p,y,0,p,y,17);
+    pulse.addColorStop(0,col+"65"); pulse.addColorStop(1,col+"00");
+    oval(p,y,17,17,pulse); oval(p,y,6,6,white); oval(p,y,4,4,col);
+    arrow(dir>0?u:x,y,dir,col);
+  }
+  // A synthetic desktop with an original paper-cut landscape.
+  function wallpaper() {
+    box(0,0,400,236,0,gradient(40,0,170,227,"#5087FA","#77C8FF","#FFD1AF"));
+    oval(306,89,38,38,"#FFF1CA");
+    const layers = [
+      [138,102,35,87,117,"#8195FC","#F9A192"],
+      [91,73,198,148,72,"#3464CD","#6589ED"],
+      [108,154,108,190,98,"#1B43BA","#219AE6"],
+      [162,94,225,129,159,"#191C74","#5531DC"],
+      [163,255,117,232,128,"#1F308E","#142456"],
+      [221,135,292,124,185,"#101F5A","#0E173D"]
+    ];
+    for(const [a,b,d,e,f,l,r] of layers) {
+      c.beginPath(); c.moveTo(0,236); c.lineTo(0,a); c.bezierCurveTo(108,b,151,d,239,e);
+      c.bezierCurveTo(307,e,356,f-39,400,f); c.lineTo(400,236); c.closePath();
+      fill(gradient(35,60,360,190,l,r));
+    }
+    box(0,0,400,14,0,"#12275199");
+    oval(9,7,2.8,2.8,white); type("Desktop",18,7,8,white,600);
+    for (let i=0;i<3;i++) line(65+i*24,7,79+i*24,7,"#D4E9FF",2);
+    for (let i=0;i<3;i++) oval(330+i*9,7,2,2,"#EAF4FF");
+    type("10:26",386,7,8,white,600,"right");
+    box(128,206,144,25,7,"#D3E5FA48","#FFFFFF66",.7);
+    ["#84D3FF","#FEFCED","#826EFE","#FF6D4B","#FFE071","#22C882","#71A3FE"].forEach((co,i)=>{
+      box(134+i*19.8,211,15,15,4,co);
+      box(137+i*19.8,214,9,4,1.5,"#FFFFFF97");
+    });
+  }
+  function pointer(x,y) {
+    scope(x,y,1,()=>{
+      c.beginPath(); c.moveTo(0,0); c.lineTo(1,20); c.lineTo(5,16); c.lineTo(9,24);
+      c.lineTo(14,21); c.lineTo(10,14); c.lineTo(17,14); c.closePath(); fill(ink); stroke(white,1.8);
+    });
+  }
+  function terminal(text) {
+    box(65,63,264,107,10,"#08173050");
+    box(65,56,264,106,9,"#0C1934F5","#B5D4FF88",1);
+    for(const [i,col] of ["#FF726A","#FDC459","#52D988"].entries()) oval(79+i*12,68,3.7,3.7,col);
+    type("Mac mini",197,68,10,"#C2D6F0",600,"center");
+    line(66,80,327,80,"#ACCAFF33",1);
+    type("›",83,118,28,"#71F9CD",700,"left",true);
+    type(text,104,119,22,white,600,"left",true);
+    if (time%1<.66) box(106+12.2*text.length,108,2.4,22,1,"#8BC3FF");
+  }
+  function laptop(text, active=false) {
+    shadow(0,151,284,24,.46);
+    box(-213,-152,426,265,14,gradient(0,-153,30,100,"#A5B5C6","#53637A"),"#526883",1.25);
+    box(-211,-150,422,262,13,"#0D1929");
+    oval(0,-145,2.4,2.4,"#455467");
+    scope(-200,-138,1,()=>{
+      c.beginPath(); c.roundRect(0,0,400,236,5); c.clip();
+      wallpaper(); terminal(text);
+      pointer(308-28*ease((time-5.8)/1.5),146+24*ease((time-5.8)/1.5));
+    });
+    box(-241,135,482,15,7,gradient(0,135,0,150,"#B4C8DD","#6E829B"));
+    c.beginPath(); c.moveTo(-212,110); c.lineTo(212,110); c.lineTo(241,138); c.lineTo(-241,138); c.closePath();
+    fill(gradient(-200,110,220,135,"#DDE6F3","#A3B5CD","#DCE4EE"));
+    for(let j=0;j<3;j++) for(let i=-7;i<=7;i++) {
+      box(i*(24+j*.6)-10,113+5*j,21,3,1.1,active&&j===2&&i===7?"#4FF5C3":"#485970");
+    }
+    box(-48,128,96,7,2,"#A9BCD0","#8AA1BD",.7); box(-36,138,72,4,2,"#778BA4");
+  }
+  function tablet(clock) {
+    shadow(0,146,240,24,.26);
+    box(-216,-137,432,278,21,gradient(0,-137,0,141,"#9DB2C9","#5B708D"),"#435571",1.6);
+    box(-214,-135,428,273,19,"#0B192D");
+    scope(-200,-118,1,()=>{
+      c.beginPath(); c.roundRect(0,0,400,236,6); c.clip(); wallpaper();
+      box(65,31,270,171,9,"#ECF2FE");
+      for(let i=0;i<3;i++) oval(78+10*i,42,3,3,["#FF726A","#FBBA52","#49C590"][i]);
+      box(74,53,252,140,5,white); c.beginPath(); c.rect(74,53,252,140); c.clip();
+      const y=67-121*ease((clock-1.3)/1.7);
+      for(let j=0;j<3;j++) {
+        const base=y+j*111;
+        type(["Design notes","Capture card","Keyboard input"][j],90,base+7,16,ink,700);
+        for(let i=0;i<5;i++) box(90,base+26+i*12, i===4?99:170-(i*19)%57,6,3,"#D4DFEF");
+      }
+      const r=ease((clock-.8)/.4)*(1-ease((clock-3.15)/.5));
+      for(let i=0;i<2;i++) {
+        const y=168-92*ease((clock-1.3)/1.7);
+        oval(261+i*32,y,17*r,17*r,"#2878F936"); oval(261+i*32,y,10*r,10*r,blue);
+      }
+    });
+    box(-35,126,70,3,2,"#EFF6FF");
+  }
+  function setup(android,clock) {
+    const left=202, right=980, mid=561;
+    scope(left,283,.97,mini);
+    if(android) scope(right,274,1.06,()=>tablet(clock));
+    else scope(right,276,1,()=>laptop("hello, mac"));
+    type("Mac mini",left,464,29,ink,700,"center");
+    type(android?"Android tablet":"Laptop",right,464,29,ink,700,"center");
+    type("HDMI out",left,500,21,steel,400,"center");
+    type(android?"Touch or trackpad":"Windows or Linux",right,500,21,steel,400,"center");
+    type("Video + audio",mid,145,26,blue,700,"center");
+    signal(354,mid-94,224,blue,1,clock);
+    signal(mid+94,android?743:756,224,blue,1,clock+.59);
+    scope(mid,224,1,dongle);
+    type("HDMI",410,197,18,blue,700,"center",true);
+    type("USB",706,197,18,blue,700,"center",true);
+    type("Capture card",mid,286,21,steel,500,"center");
+    c.save(); c.setLineDash([6,9]); line(354,323,android?744:756,323,teal,2.6); c.restore();
+    arrow(354,323,-1,teal,11);
+    const x=731-356*((clock/1.6)%1);
+    oval(x,323,14,14,"#12AB9125"); oval(x,323,6,6,teal);
+    bluetooth(mid-96,406,1.22,teal);
+    type("Bluetooth HID",mid+13,405,25,teal,700,"center");
+    type("Keyboard + mouse",mid,439,21,steel,400,"center");
+  }
+  function key(x,y,width,label,active) {
+    box(x,y+5,width,61,10,active?"#1049AB":"#A0B3D0");
+    box(x,y+(active?4:0),width,60,10,active?blue:white,active?"#0037A0":"#B8CAE0",1.5);
+    type(label,x+width/2,y+(active?32:28),24,active?white:ink,600,"center");
+  }
+  function keys() {
+    const phrase="hello, mac", k=Math.floor((t-1.32)/.31);
+    const live=t>.82 && t<5.32;
+    const ch=phrase[k], down=ch!==undefined && (t-1.32)% .31<.18;
+    const usage = !down ? 0 : ch===" " ? 44 : ch==="," ? 54 : ch.charCodeAt(0)-93;
+    const code=usage.toString(16).toUpperCase().padStart(2,"0");
+    type("Input goes to",67,168,23,steel,500);
+    type(live?"Mac mini":"Laptop",67,219,50,live?teal:ink,700);
+    key(68,280,169,"Right Ctrl",(t>.38&&t<.82)||(t>4.92&&t<5.32));
+    if(ch) key(255,280,ch===" "?112:66,ch===" "?"Space":ch.toUpperCase(),down);
+    type("Keyboard report",69,402,23,steel,500);
+    box(67,431,436,58,10,"#102344");
+    type("01 00 00 "+code+" 00 00 00 00 00",86,460,25,"#BFE3FF",500,"left",true);
+    if (live) {
+      signal(509,619,459,teal,-1,t*1.9);
+      bluetooth(562,419,1.1,teal);
+    }
+    scope(921,324,1.23,()=>laptop(phrase.slice(0,Math.max(0,k+1)),(t>.38&&t<.82)||(t>4.92&&t<5.32)));
+  }
+  function chart() {
+    const data=samples[dataKey], total=data.length, rows=135;
+    const skipped=data.filter(n=>n===0).length;
+    const percent=100*data.reduce((s,n)=>s+n,0)/(total*rows);
+    const x=60,y=289,w=1160,h=162;
+    const step=w/total, n=Math.min(total,Math.floor(t/9*total)+1);
+    type(labels[dataKey],x,153,35,ink,700);
+    type("1080p60   /   135 rows per frame",1216,154,22,steel,500,"right");
+    type(percent.toFixed(1)+"% of rows decoded",x,211,30,teal,600);
+    type(skipped+" of "+total+" frames skipped",1216,211,27,ink,600,"right");
+    box(x,y,w,h,0,"#E6EFFB");
+    for(let i=1;i<4;i++) line(x,y+h*i/4,x+w,y+h*i/4,"#CBDAEF");
+    line(x,y,x+w,y,blue,2.5);
+    type("Every row differs from the previous frame",x,266,20,blue,600);
+    for(let i=0;i<total;i++) {
+      const dy=h*data[i]/rows;
+      c.fillStyle=i<n?teal:"#85B9BD";
+      c.fillRect(x+i*step,y+h-dy,step+.3,dy);
+    }
+    line(x,y+h,x+w,y+h,"#6A839E");
+    line(x+n*step,y-3,x+n*step,y+h+4,"#F18039",3);
+    type("0 s",x,476,19,steel,500); type("≈ 10 s",x+w,476,19,steel,500,"right");
+    box(x,509,21,12,2,teal); type("Rows scheduled for decoding",x+33,514,21,ink,550);
+    type("Measured on a UGREEN CM716",x+w,514,20,steel,500,"right");
+  }
+function rendering() {
+    type("Updating the picture",60,149,38,ink,700);
+    type("Same note, two ways to draw it",1215,151,23,steel,500,"right");
+    const words="Move a window";
+    const letters=words.slice(0,Math.min(words.length,Math.floor(Math.max(0,t-.28)*4.3)));
+    for(const [x,partial] of [[60,false],[664,true]]) {
+      const col=partial?teal:blue;
+      type(partial?"Changed rows":"Full frame",x,218,27,col,650);
+      box(x,252,552,222,16,white,"#C8D6E8",2);
+      box(x+9,partial?360:261,534,partial?55:204,9,partial?"#D7F6EB":"#DCE9FF");
+      for(let y=0;y<(partial?4:16);y++)
+        line(x+10,(partial?367:268)+y*12.5,x+19,(partial?367:268)+y*12.5,col,3);
+      type("On the Mac",x+53,306,33,ink,700);
+      type(letters,x+53,386,30,ink,500);
+      const cursor=x+57+c.measureText(letters).width;
+      if(t<3.6||Math.floor(t*2)%2)line(cursor,370,cursor,402,col,2.6);
+      type(partial?"Reuse the rest of the picture.":"Process the whole picture.",x,511,23,steel,500);
+    }
+  }
+  c.lineCap="round"; c.lineJoin="round";
+  box(0,0,W,H,0,gradient(120,0,1150,H,"#FCFDFF","#EDF4FF","#F9FCFF"));
+  c.fillStyle="#54769922";
+  for(let i=16;i<W;i+=24) for(let j=15;j<555;j+=24) c.fillRect(i,j,1.65,1.65);
+  brand();
+  const tag=part===3?"RECORDED DATA":cover?"HDMI + BLUETOOTH":"SIMULATION";
+  type(tag,1223,62,19,steel,600,"right",true);
+  if(cover) setup(false,time);
+  else {
+    c.save();
+    if(part===1) keys(); else if(part===3) chart(); else if(part===4) rendering(); else setup(part===2,t);
+    c.restore();
+    box(0,558,1280,162,0,"#0E1F3C");
+    for(let i=0;i<cuts.length;i++) box(56+i*32,589,25,5,2,i===part?"#6FADFF":"#354C6D");
+    type(captions[part][0],54,631,39,white,700);
+    type(captions[part][1],55,681,24,"#C6D8EF",400);
+  }
+  c.restore();
+}
+</script>
+<script>
+const canvas=document.querySelector("canvas"), ctx=canvas.getContext("2d");
+const slider=document.querySelector("input"), select=document.querySelector("select");
+const play=document.querySelector("#play"), output=document.querySelector("output");
+const tabs=Array.from(document.querySelectorAll("[data-start]"));
+let pos=0, running=false, last=0, frameId, currentCaption;
+function show() {
+  draw(ctx,pos,select.value);
+  const part=chapter(pos);
+  if(currentCaption!==part+select.value) {
+    currentCaption=part+select.value;
+    document.querySelector("#caption strong").textContent=captions[part][0];
+    document.querySelector("#caption span").textContent=captions[part][1];
+    const data=samples[select.value];
+    const share=100*data.reduce((s,n)=>s+n,0)/(data.length*135);
+    document.querySelector("#metric").textContent=part===3
+      ? labels[select.value]+" · "+share.toFixed(1)+"% of rows decoded · "+data.filter(n=>!n).length+" of "+data.length+" frames skipped"
+      : part===4?"The shaded area shows which part of the picture is updated.":"";
+  }
+  slider.value=pos;
+  output.textContent="0:"+String(Math.floor(pos)).padStart(2,"0")+" / 0:"+duration;
+  tabs.forEach((b,i)=>b.setAttribute("aria-pressed",i===chapter(pos)));
+  play.textContent=running?"Pause":pos>=duration?"Replay":"Play";
+}
+function tick(now) {
+  if (!running) return;
+  // The first animation callback can carry a timestamp from before the Play click.
+  pos=Math.min(duration,pos+Math.max(0,now-last)/1000);
+  last=now;
+  if(pos>=duration) running=false;
+  show();
+  if(running) frameId=requestAnimationFrame(tick);
+}
+function jump(to,start) {
+  cancelAnimationFrame(frameId);
+  pos=Math.min(duration, Math.max(0,to)); running=start; last=performance.now();
+  show();
+  if(running) frameId=requestAnimationFrame(tick);
+}
+play.onclick=()=>jump(pos>=duration?0:pos,!running);
+slider.oninput=()=>jump(Number(slider.value),false);
+const previewTimes=[1.6,8.6,13.9,21.5,28];
+tabs.forEach((b,i)=>b.onclick=()=>jump(running?cuts[i]:previewTimes[i],running));
+select.onchange=()=>jump(17,running);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) jump(pos,false); });
+jump(0,!matchMedia("(prefers-reduced-motion: reduce)").matches);
+</script>
+</html>

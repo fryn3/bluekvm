@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=bluekvm
+GenericName=KVM for Mac
+Comment=Use your laptop as a display, keyboard and mouse for a Mac
+Exec=/usr/bin/bluekvm
+Icon={{icon}}
+Terminal=false
+StartupNotify=true
+StartupWMClass=bluekvm
+Categories=Network;RemoteAccess;
+Keywords=kvm;mac;hdmi;bluetooth;

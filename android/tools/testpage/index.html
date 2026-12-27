@@ -1,0 +1,35 @@
+<!doctype html><meta charset=utf-8><title>test</title><style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;overflow:hidden;background:#111;color:#eee;font:20px/1.25 Menlo,monospace;-webkit-user-select:none}
+#l{position:fixed;left:0;top:0;width:52%;height:100%;overflow:hidden;white-space:pre;background:#000;padding:6px}
+#s{position:fixed;left:52%;top:0;width:48%;height:38%;overflow:scroll;background:#234}
+#w{width:3000px;height:3000px;background:repeating-linear-gradient(#234 0 48px,#456 48px 96px)}
+#a{position:fixed;left:52%;top:38%;width:48%;height:26%;background:#221;overflow:hidden}
+#b{position:absolute;left:40px;top:40px;width:120px;height:80px;background:#e0b040;color:#000}
+#t{position:fixed;left:52%;top:64%;width:48%;height:36%;font:26px Menlo;background:#fff;color:#000;-webkit-user-select:text}
+#p{position:fixed;right:24px;top:8px;background:#000;color:#fc6}
+#f{position:fixed;left:0;top:0;width:100%;height:100%;display:none;cursor:none;z-index:9}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated}
+</style><div id=l></div><div id=s><div id=w></div></div><div id=a><div id=b>box</div></div><textarea id=t spellcheck=false></textarea><div id=p></div><div id=f></div><script>
+function $(i){return document.getElementById(i)}
+var L=[],T=performance.now(),l=$("l"),s=$("s"),p=$("p"),b=$("b"),t=$("t"),f=$("f"),lat=0,B=0,nz=0,C=[],d=0,m=0,W=0;
+s.scrollTop=1500;s.scrollLeft=1000;
+function A(x){L.push(((performance.now()-T)/1000).toFixed(1)+" "+x);while(L.length>38)L.shift();l.textContent=L.join("\n")}
+function M(e){return(e.ctrlKey?"C":"")+(e.altKey?"A":"")+(e.metaKey?"M":"")+(e.shiftKey?"S":"")}
+function S(){p.textContent="down "+Math.round(s.scrollTop)+" right "+Math.round(s.scrollLeft)}
+s.addEventListener("scroll",S);S();
+function P(){f.style.display=lat?"block":"none";f.style.background=B?"#fff":"#000";C.forEach(function(c,i){c.style.display=nz&&i==B?"block":"none"})}
+function N(){if(C.length)return;[[0,90],[165,255]].forEach(function(r){var c=document.createElement("canvas");c.width=innerWidth/8|0;c.height=innerHeight/8|0;var g=c.getContext("2d"),q=g.createImageData(c.width,c.height),a=q.data,h=r[1]-r[0];for(var i=0;i<a.length;i+=4){a[i]=r[0]+Math.random()*h;a[i+1]=r[0]+Math.random()*h;a[i+2]=r[0]+Math.random()*h;a[i+3]=255}g.putImageData(q,0,0);f.appendChild(c);C.push(c)})}
+function F(e){B=1-B;P();e.preventDefault()}
+function E(n,fn){addEventListener(n,fn,{capture:true,passive:false})}
+["mouseup","click","dblclick","contextmenu","auxclick"].forEach(function(n){E(n,function(e){if(n=="contextmenu")e.preventDefault();if(n=="mouseup"&&d){A("box drop");d=0}if(!lat)A(n+" b"+e.button+" "+M(e)+" "+e.clientX+","+e.clientY+" n"+e.detail)})});
+E("mousedown",function(e){if(lat)return F(e);if(e.target!=t){e.preventDefault();t.blur()}if(e.target==b){d=1;A("box take")}A("down b"+e.button+" held"+e.buttons+" "+M(e)+" "+e.clientX+","+e.clientY)});
+E("mousemove",function(e){if(lat==2)return F(e);if(lat)return;if(d){var r=$("a").getBoundingClientRect();b.style.left=e.clientX-r.left-60+"px";b.style.top=e.clientY-r.top-40+"px"}var n=performance.now();if(n-m<300)return;m=n;A("move "+M(e)+" held"+e.buttons+" "+e.clientX+","+e.clientY)});
+function G(){if(W){A("wheel x"+W.n+" right "+Math.round(W.x)+" down "+Math.round(W.y));W=0}}
+E("wheel",function(e){if(e.target!=s&&e.target.id!="w")e.preventDefault();var n=performance.now();if(W&&n-W.t>400)G();if(!W)W={n:0,x:0,y:0};W.t=n;W.n++;W.x+=e.deltaX;W.y+=e.deltaY});
+setInterval(function(){if(W&&performance.now()-W.t>400)G()},100);
+E("keydown",function(e){if(e.target!=t&&/Key[LMN]/.test(e.code)){if(e.code=="KeyL")lat=lat?0:1;if(e.code=="KeyM")lat=2;if(e.code=="KeyN"){N();nz=1-nz}P();return e.preventDefault()}if(lat)return F(e);A("key "+M(e)+" "+e.code+" "+e.key)});
+E("keyup",function(e){if(!lat)A("up "+M(e)+" "+e.code)});
+t.addEventListener("input",function(){A("text: "+t.value.slice(-40))});
+E("blur",function(e){if(e.target==window)A("window blur")});E("focus",function(e){if(e.target==window)A("window focus")});
+A("ready "+innerWidth+"x"+innerHeight);
+</script>
