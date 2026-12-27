@@ -113,8 +113,10 @@ Run these commands inside `android/`. On Windows use `.\gradlew.bat`.
 ./gradlew assembleRelease
 ```
 
-`-PnoNative` is for JVM tests without the native video build. The release
-APK is unsigned. The debug key is for local testing only. Review the
+`-PnoNative` is for JVM tests without the native video build. Local
+`assembleRelease` builds produce an unsigned APK. The APK on the
+[release page](https://github.com/fryn3/bluekvm/releases/latest) is signed.
+The debug key is for local testing only. Review the
 [third-party terms](../THIRD_PARTY.md) before distributing binaries.
 
 For a test device whose USB port is occupied, use Android's **Wireless

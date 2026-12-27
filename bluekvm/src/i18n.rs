@@ -110,6 +110,62 @@ mod tests {
     }
 
     #[test]
+    fn translations_preserve_device_names_commands_and_shortcuts() {
+        // The device name may be localized by macOS. Match the name shown
+        // in our pairing dialog or the original English device name.
+        for language in &LANGUAGES {
+            let catalog: BTreeMap<String, String> = serde_json::from_str(language.source).unwrap();
+            for (key, translated) in &catalog {
+                if key.contains("Bluetooth Device") {
+                    assert!(
+                        translated.contains(&catalog["Bluetooth Device"]) || translated.contains("Bluetooth Device"),
+                        "{} {key}",
+                        language.code
+                    );
+                }
+                let normalize = |s: &str| s.replace([' ', '\u{a0}'], "");
+                let source = normalize(key);
+                let target = normalize(translated);
+                for literal in [
+                    "ANSI",
+                    "ISO",
+                    "JIS",
+                    "MJPEG",
+                    "HDMI",
+                    "USB-C",
+                    "OTG",
+                    "HID",
+                    "F11",
+                    "F14",
+                    "F15",
+                    "Alt+Tab",
+                    "Shift+7",
+                    "Shift+6",
+                    "Ctrl+V",
+                    "⌃Space",
+                    "{0}Space",
+                    "{1}Space",
+                    "--no-bt",
+                    "no_new_privs",
+                ] {
+                    if source.contains(literal) {
+                        assert!(target.contains(literal), "{} lost {literal} in {key}", language.code);
+                    }
+                }
+                if key.contains("bluekvm pair") {
+                    assert!(
+                        translated
+                            .split_once("bluekvm pair")
+                            .is_some_and(|(_, rest)| rest.is_empty() || rest.starts_with(' ')),
+                        "{} {key}",
+                        language.code
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn switching_is_immediate_and_does_not_format_input_twice() {
         select("ru");
         assert_eq!(tr("Settings"), "Настройки");
