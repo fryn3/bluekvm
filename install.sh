@@ -8,7 +8,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 
 command -v cargo >/dev/null || { echo "Install Rust from https://rustup.rs" >&2; exit 1; }
 missing=()
-for p in cmake nasm libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libxkbcommon-dev libasound2-dev libclang-dev build-essential pkg-config; do
+for p in cmake nasm libwayland-dev libegl-dev libdecor-0-dev libdbus-1-dev libudev-dev libxkbcommon-dev libasound2-dev libclang-dev build-essential pkg-config; do
   dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
 done
 if [ ${#missing[@]} -gt 0 ]; then

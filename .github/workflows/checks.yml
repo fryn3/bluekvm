@@ -29,7 +29,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config cmake nasm libclang-dev \
-            libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libxkbcommon-dev libasound2-dev
+            libwayland-dev libegl-dev libdecor-0-dev libdbus-1-dev libudev-dev \
+            libxkbcommon-dev libasound2-dev
+          pkg-config --print-errors --exists 'wayland-client >= 1.18' wayland-egl wayland-cursor egl 'xkbcommon >= 0.5.0'
       - name: Install NASM
         if: runner.os == 'Windows'
         shell: pwsh

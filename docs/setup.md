@@ -59,7 +59,7 @@ and a working Vulkan driver. Install the native build dependencies first.
 
 ```bash
 sudo apt install build-essential pkg-config cmake nasm libclang-dev \
-  libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev \
+  libwayland-dev libegl-dev libdecor-0-dev libdbus-1-dev libudev-dev \
   libxkbcommon-dev libasound2-dev
 cargo build --locked --release
 ./target/release/bluekvm --no-bt --mute
