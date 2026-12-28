@@ -145,7 +145,7 @@ fun Main(
         video.gestures.reverseScroll = o.reverseScroll
     }
     LaunchedEffect(link) {
-        video.online = link.acceptsInput
+        video.syncInputSession()
     }
     LaunchedEffect(videoState) {
         (videoState as? VideoState.Streaming)?.let { video.setVideoSize(it.width, it.height) }

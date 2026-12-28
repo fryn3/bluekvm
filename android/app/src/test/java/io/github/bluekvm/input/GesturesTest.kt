@@ -2,7 +2,11 @@ package io.github.bluekvm.input
 
 import io.github.bluekvm.input.Action.Buttons
 import io.github.bluekvm.input.Action.Move
+import io.github.bluekvm.link.LinkState
+import io.github.bluekvm.link.inputSession
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -124,6 +128,75 @@ class GesturesTest {
         g.down(0, 500f, 250f, t)
         assertEquals(listOf(Action.Haptic, Buttons(1)), g.tick(t + Gestures.LONG_PRESS_MS))
         assertEquals(listOf(Buttons(0)), g.up(0, 500f, 250f, t + 900))
+    }
+
+    @Test
+    fun cancelDisarmsLongPressAndIgnoresTheRemainingTouch() {
+        g.down(0, 100f, 100f, t)
+        assertTrue(g.cancel().isEmpty())
+        assertNull(g.longPressAt)
+        assertTrue(g.move(mapOf(0 to (200f to 100f)), t + 20).isEmpty())
+        assertTrue(g.up(0, 200f, 100f, t + 40).isEmpty())
+        assertTrue(g.tick(t + Gestures.LONG_PRESS_MS).isEmpty())
+        t += 600
+        assertEquals(listOf(Buttons(1), Buttons(0)), tap(100f, 100f))
+    }
+
+    @Test
+    fun cancelBetweenTapsForgetsThePreviousClick() {
+        g.mode = Mode.Touch
+        tap(100f, 100f)
+        g.cancel()
+        t += 50
+        assertEquals(listOf(Move(0.12, 0.2), Buttons(1), Buttons(0)), tap(120f, 100f))
+    }
+
+    @Test
+    fun cancelReleasesAnActiveDragOnlyOnce() {
+        tap(100f, 100f)
+        g.down(0, 100f, 100f, t)
+        assertTrue(Buttons(1) in g.move(mapOf(0 to (200f to 100f)), t + 20))
+        assertEquals(listOf(Buttons(0)), g.cancel())
+        assertTrue(g.cancel().isEmpty())
+        assertTrue(g.up(0, 200f, 100f, t + 40).isEmpty())
+    }
+
+    @Test
+    fun disconnectDisarmsTheTimerBeforeTheNextMacConnects() {
+        g.cancelIfSessionChanged(LinkState.Connected("Mac", 1).inputSession)
+        g.down(0, 100f, 100f, t)
+        assertTrue(g.cancelIfSessionChanged(null))
+        assertNull(g.longPressAt)
+        g.cancelIfSessionChanged(LinkState.Connected("Other Mac", 2).inputSession)
+        assertTrue(g.tick(t + Gestures.LONG_PRESS_MS).isEmpty())
+        assertTrue(g.up(0, 100f, 100f, t + 600).isEmpty())
+        t += 700
+        assertEquals(listOf(Buttons(1), Buttons(0)), tap(100f, 100f))
+    }
+
+    @Test
+    fun newSessionCancelsASecondPressEvenWithoutAnOfflineEvent() {
+        val mac = LinkState.Connected("Mac", 1)
+        g.cancelIfSessionChanged(mac.inputSession)
+        tap(100f, 100f)
+        g.down(0, 100f, 100f, t)
+        assertTrue(g.cancelIfSessionChanged(mac.copy().inputSession))
+        assertTrue(g.move(mapOf(0 to (200f to 100f)), t + 20).isEmpty())
+        assertTrue(g.up(0, 200f, 100f, t + 40).isEmpty())
+        t += 50
+        g.down(0, 100f, 100f, t)
+        assertEquals(listOf(Action.Haptic, Buttons(2), Buttons(0)), g.tick(t + Gestures.LONG_PRESS_MS))
+    }
+
+    @Test
+    fun confirmingRestoredLeKeepsThePendingDrag() {
+        val restored = LinkState.LeRestored()
+        g.cancelIfSessionChanged(restored.inputSession)
+        tap(100f, 100f)
+        g.down(0, 100f, 100f, t)
+        assertFalse(g.cancelIfSessionChanged(LinkState.Connected("Mac", 2, restored).inputSession))
+        assertEquals(listOf(Action.Haptic, Buttons(1)), g.tick(t + Gestures.LONG_PRESS_MS))
+        assertEquals(listOf(Buttons(0)), g.up(0, 100f, 100f, t + 600))
     }
 
     @Test

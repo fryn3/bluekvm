@@ -52,6 +52,7 @@ interface Picture {
 
 private const val LEFT = 1
 private const val RIGHT = 2
+private const val NO_TAP = Long.MIN_VALUE / 2
 
 class Gestures(private val density: Float, private val picture: Picture) {
     var mode = Mode.Trackpad
@@ -78,13 +79,14 @@ class Gestures(private val density: Float, private val picture: Picture) {
     private class P(val startX: Float, val startY: Float, var x: Float, var y: Float)
 
     private val pts = LinkedHashMap<Int, P>()
+    private var inputSession: Any? = null
     private var startT = 0L
     private var maxPointers = 0
     private var moved = false
     private var longPressed = false
     private var secondTap = false
     private var dragging = false
-    private var lastTapT = Long.MIN_VALUE / 2
+    private var lastTapT = NO_TAP
     private var lastTapX = 0f
     private var lastTapY = 0f
     private var lastTapMac = 0.5 to 0.5
@@ -264,7 +266,7 @@ class Gestures(private val density: Float, private val picture: Picture) {
             maxPointers == 2 && !moved && duration < MULTI_TAP_MS -> out += rightClickAt(firstStart())
             maxPointers >= 3 && !moved && multi != Multi.Done && duration < MULTI_TAP_MS -> out += Action.Keyboard
         }
-        if (maxPointers > 1) lastTapT = Long.MIN_VALUE / 2
+        if (maxPointers > 1) lastTapT = NO_TAP
         return out
     }
 
@@ -273,8 +275,18 @@ class Gestures(private val density: Float, private val picture: Picture) {
 
     private fun firstStart(): Pair<Float, Float> = firstStartX to firstStartY
 
+    /** InputController has already released the old session. Never send its drag release to the new one. */
+    internal fun cancelIfSessionChanged(session: Any?): Boolean {
+        if (inputSession === session) return false
+        inputSession = session
+        cancel()
+        return true
+    }
+
     fun cancel(): List<Action> {
         pts.clear()
+        lastTapT = NO_TAP
+        secondTap = false
         if (dragging) {
             dragging = false
             return listOf(Action.Buttons(0))

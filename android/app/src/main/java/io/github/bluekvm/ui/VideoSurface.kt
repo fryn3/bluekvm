@@ -29,6 +29,8 @@ import io.github.bluekvm.hid.BUTTON_LEFT
 import io.github.bluekvm.input.Action
 import io.github.bluekvm.input.Gestures
 import io.github.bluekvm.input.Viewport
+import io.github.bluekvm.link.acceptsInput
+import io.github.bluekvm.link.inputSession
 
 @SuppressLint("ViewConstructor")
 class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context) {
@@ -40,11 +42,14 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
     var onKeyboardToggle: () -> Unit = {}
     /** A disconnected Classic link can reconnect and wake the Mac on touch. */
     var onTouchWhileOffline: () -> Unit = {}
-    var online = false
     /** Update the fit action when zoom changes. */
     var onZoom: (Boolean) -> Unit = {}
 
-    private val longPress = Runnable { dispatch(gestures.tick(SystemClock.uptimeMillis())) }
+    private val inputSession get() = kvm.linkState.value.takeIf { it.acceptsInput }?.inputSession
+    private val longPress = Runnable {
+        syncInputSession()
+        dispatch(gestures.tick(SystemClock.uptimeMillis()))
+    }
 
     init {
         addView(texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -103,6 +108,26 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
 
     // Touch handling
 
+    /** A timer or pointer event can arrive before Compose observes a reconnect. */
+    internal fun syncInputSession() {
+        if (gestures.cancelIfSessionChanged(inputSession)) removeCallbacks(longPress)
+    }
+
+    private fun cancelGestures() {
+        removeCallbacks(longPress)
+        if (!gestures.cancelIfSessionChanged(inputSession)) dispatch(gestures.cancel())
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) cancelGestures()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelGestures()
+        super.onDetachedFromWindow()
+    }
+
     /**
      * Compose forwards pointer events from the layer above this view so keyboard touches can be routed
      * separately.
@@ -114,13 +139,15 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
     }
 
     private fun touches(e: PointerEvent, t: Long) {
+        if (!hasWindowFocus()) return
+        syncInputSession()
         val out = mutableListOf<Action>()
         if (e.motionEvent == null) {
             out += gestures.cancel() // A gesture claimed by the window can arrive without a native MotionEvent.
         } else {
             for (c in e.changes) {
                 if (!c.pressed || c.previousPressed) continue
-                if (!online) onTouchWhileOffline()
+                if (inputSession == null) onTouchWhileOffline()
                 out += gestures.down(c.id.value.toInt(), c.position.x, c.position.y, t)
             }
             if (e.changes.any { it.pressed && it.previousPressed && it.position != it.previousPosition }) {
