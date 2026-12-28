@@ -69,7 +69,7 @@ fn read_answers() -> Receiver<u32> {
                 }
                 Some(PairAnswer::WithCode) => WITH_CODE.store(true, Ordering::Release),
                 Some(PairAnswer::Cancel) => break,
-                None => log::debug!("unrecognized window response: {line}"),
+                None => log::debug!("unrecognized window response"),
             }
         }
         CANCEL.store(true, Ordering::Release);

@@ -312,6 +312,28 @@ struct PairShared {
     exit: Option<i32>,
 }
 
+/// Even status messages and malformed helper output can contain a PIN.
+fn pairing_event(line: Option<&PairLine>) -> &'static str {
+    match line {
+        Some(PairLine::Status(_)) => "status",
+        Some(PairLine::Waiting(_)) => "waiting",
+        Some(PairLine::Passkey) => "passkey requested",
+        Some(PairLine::Confirm(_)) => "confirmation requested",
+        Some(PairLine::Canceled) => "canceled",
+        Some(PairLine::Done(_)) => "done",
+        Some(PairLine::Fail(_)) => "failed",
+        None => "unrecognized response",
+    }
+}
+
+/// Keep the entered passkey out of verbose command traces.
+fn command_for_log(command: Command) -> impl std::fmt::Display {
+    std::fmt::from_fn(move |f| match command {
+        Command::Passkey(_) => f.write_str("Passkey"),
+        _ => write!(f, "{command:?}"),
+    })
+}
+
 impl PairShared {
     /// Parse one status line.
     fn take(&mut self, line: PairLine) {
@@ -1370,7 +1392,7 @@ impl App {
 
     /// Dispatch commands from controls, dialogs and keyboard shortcuts.
     fn apply(&mut self, command: Command) {
-        log::debug!("command: {command:?}");
+        log::debug!("command: {}", command_for_log(command));
         match command {
             // Modal dialogs get keyboard input except during the wizard's switch test.
             Command::Control(on) => {
@@ -2536,7 +2558,8 @@ impl App {
         }
         self.link.stop();
         self.link = Box::new(crate::link::NullLink(LinkState::Connecting));
-        let started = self.pair_command().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+        // The helper's unstructured stderr may echo a code. The wizard gets failures over stdout.
+        let started = self.pair_command().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
         let mut child = match started {
             Ok(child) => child,
             Err(e) => {
@@ -2552,7 +2575,7 @@ impl App {
             outcome: None,
             exit: None,
         }));
-        let (stdin, out, err, lines) = (child.stdin.take(), child.stdout.take(), child.stderr.take(), shared.clone());
+        let (stdin, out, lines) = (child.stdin.take(), child.stdout.take(), shared.clone());
         let sender = self._sdl.event().map(|e| e.event_sender()).ok();
         let wake_event = self.wake_event;
         let wake = move || {
@@ -2569,30 +2592,19 @@ impl App {
         };
         let _ = std::thread::Builder::new().name("pair".into()).spawn(move || {
             use std::io::BufRead;
-            // Forward helper diagnostics from stderr.
-            let log_err = err.map(|err| {
-                std::thread::spawn(move || {
-                    for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
-                        log::info!("pairing log: {}", line.trim());
-                    }
-                })
-            });
             for line in out.into_iter().flat_map(|out| std::io::BufReader::new(out).lines().map_while(Result::ok)) {
                 let line = line.trim();
-                match PairLine::parse(line) {
-                    Some(parsed) => {
-                        log::info!("pairing: {line}");
-                        lines.lock().unwrap().take(parsed);
-                    }
-                    None if !line.is_empty() => log::info!("unrecognized pairing response: {line}"),
-                    None => {}
+                if line.is_empty() {
+                    continue;
+                }
+                let parsed = PairLine::parse(line);
+                log::info!("pairing: {}", pairing_event(parsed.as_ref()));
+                if let Some(parsed) = parsed {
+                    lines.lock().unwrap().take(parsed);
                 }
                 wake();
             }
             let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
-            if let Some(t) = log_err {
-                let _ = t.join();
-            }
             lines.lock().unwrap().exit = Some(code);
             wake();
         });
@@ -2648,7 +2660,7 @@ impl App {
         let Some(code) = exit else { return };
         let Some(p) = self.pairing.take() else { return };
         let outcome = p.shared.lock().unwrap().outcome.clone();
-        log::info!("pairing finished: exit code {code}, {outcome:?}");
+        log::info!("pairing finished: exit code {code}");
         self.pair_result = match outcome {
             Some(Ok(_)) => Some(Ok(())),
             _ if p.canceled => None,
@@ -2988,6 +3000,29 @@ mod tests {
         assert_eq!(keyboard_type_beside_shift(Some(Scancode::Z)), Some("ansi"));
         assert_eq!(keyboard_type_beside_shift(Some(Scancode::X)), None);
         assert_eq!(keyboard_type_beside_shift(None), None);
+    }
+
+    #[test]
+    fn pairing_log_omits_helper_payloads() {
+        for (line, expected) in [
+            ("confirm 000042", "confirmation requested"),
+            ("status Pairing code: 752419", "status"),
+            ("status PIN: 4931", "status"),
+            ("passkey?", "passkey requested"),
+            ("fail incorrect PIN: 4931", "failed"),
+            ("done 752419", "done"),
+            ("Pairing code: 752419", "unrecognized response"),
+            ("confirm 000042 extra", "unrecognized response"),
+        ] {
+            assert_eq!(pairing_event(PairLine::parse(line).as_ref()), expected);
+        }
+    }
+
+    #[test]
+    fn pairing_log_omits_entered_passkey() {
+        let code = 75123;
+        assert_eq!(command_for_log(Command::Passkey(code)).to_string(), "Passkey");
+        assert_eq!(PairAnswer::Passkey(code).to_string(), "075123");
     }
 
     /// Verify helper protocol transitions and timestamps.

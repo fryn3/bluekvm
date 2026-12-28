@@ -42,6 +42,15 @@ impl LinkState {
     pub fn connected(&self) -> bool {
         matches!(self, LinkState::Connected { .. })
     }
+
+    /// The wizard's status text can include a pairing code.
+    fn for_log(&self) -> impl std::fmt::Display {
+        std::fmt::from_fn(move |f| match self {
+            Self::Pairing(Pairing::Confirm(_)) => f.write_str("pairing (confirmation requested)"),
+            Self::Pairing(Pairing::Step(_)) => f.write_str("pairing"),
+            _ => write!(f, "{self}"),
+        })
+    }
 }
 
 /// Reason for a disconnected link.
@@ -128,7 +137,7 @@ pub enum PairLine {
 }
 
 impl PairLine {
-    /// Parse protocol lines and leave other output for logging.
+    /// Parse a protocol record from the pairing helper.
     pub fn parse(line: &str) -> Option<PairLine> {
         let line = line.trim_end();
         let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -256,7 +265,7 @@ impl Status {
     pub fn set(&self, state: LinkState) {
         let mut s = self.state.lock().unwrap();
         if *s != state {
-            log::info!("Mac: {state}");
+            log::info!("Mac: {}", state.for_log());
             *s = state;
         }
     }
@@ -345,6 +354,19 @@ mod tests {
         status.set_off(None);
         assert!(!status.denied.load(Ordering::Acquire), "Turning on clears the denial");
         assert!(status.get().connected());
+    }
+
+    #[test]
+    fn pairing_log_omits_codes_shown_in_the_wizard() {
+        for (step, code) in [
+            (Pairing::Confirm(42), "000042"),
+            (Pairing::Step("PIN: 4931".into()), "4931"),
+            (Pairing::Step("Pairing code: 752419".into()), "752419"),
+        ] {
+            let state = LinkState::Pairing(step);
+            assert!(state.to_string().contains(code));
+            assert!(!state.for_log().to_string().contains(code));
+        }
     }
 
     /// Round-trip Linux pairing records and reject unrelated lines.
