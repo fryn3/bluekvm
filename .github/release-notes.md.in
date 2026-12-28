@@ -1,0 +1,30 @@
+Use a Windows or Linux laptop or an Android tablet as the screen, keyboard and mouse for a Mac mini. Connect an HDMI capture card for video and sound, then pair over Bluetooth. Nothing to install on the Mac.
+
+[Watch the 45-second demo](https://github.com/fryn3/bluekvm/blob/v@VERSION@/docs/media/bluekvm.mp4) · [Check hardware compatibility](https://github.com/fryn3/bluekvm/blob/v@VERSION@/docs/setup.md#hardware-checks)
+
+## Install bluekvm @VERSION@
+
+| Device | Download | First steps |
+| --- | --- | --- |
+| Windows x64 | [Windows installer](https://github.com/fryn3/bluekvm/releases/download/v@VERSION@/bluekvm-@VERSION@-windows-x64-setup.exe) | Close any running copy of bluekvm. Run Setup and open **bluekvm** from Start. Setup installs for the current user. |
+| Ubuntu 24.04 x64 | [Debian package](https://github.com/fryn3/bluekvm/releases/download/v@VERSION@/bluekvm_@VERSION@_amd64.deb) | Open in App Center or run `sudo apt install ./bluekvm_@VERSION@_amd64.deb` from the download folder. |
+| Android 9+ · ARM64 or x86-64 | [Signed APK](https://github.com/fryn3/bluekvm/releases/download/v@VERSION@/bluekvm-@VERSION@-android.apk) | Open the file in Downloads, allow the installation source if prompted and tap **Install**. |
+
+Windows may display a warning because the installer has no Authenticode signature. The Android release uses `io.github.bluekvm.app` and installs alongside a development build. Close the development build before connecting USB or Bluetooth.
+
+## Choose your language
+
+On Windows or Linux, choose **App language** during setup or in **Settings → Mac connection**. On Android, open **Settings → App language**. The interface changes immediately and remembers your choice. The Mac keyboard layout stays the same.
+
+English · Deutsch · Español · Français · Italiano · Português · Русский · Türkçe · 简体中文 · 日本語 · 한국어
+
+[Desktop setup](https://github.com/fryn3/bluekvm/blob/v@VERSION@/docs/setup.md) · [Android setup and gestures](https://github.com/fryn3/bluekvm/blob/v@VERSION@/android/README.md) · [SHA-256 checksums](https://github.com/fryn3/bluekvm/releases/download/v@VERSION@/SHA256SUMS.txt)
+
+<details>
+<summary>APK signing certificate and native sources</summary>
+
+The SHA-256 fingerprint of the signing certificate is `66:4A:A8:3F:6B:DA:AA:D3:13:60:79:00:E1:15:3F:8C:D6:C6:41:F8:D7:DF:1B:87:39:94:88:F9:CF:BC:37:B2`.
+
+The APK includes libusb under LGPL 2.1 or later. [Native sources](https://github.com/fryn3/bluekvm/releases/download/v@VERSION@/bluekvm-@VERSION@-android-native-sources.tar.gz) · [Rebuild instructions](https://github.com/fryn3/bluekvm/blob/v@VERSION@/android/README.md#rebuild-with-a-modified-libusb) · [Third-party notices](https://github.com/fryn3/bluekvm/blob/v@VERSION@/THIRD_PARTY.md)
+
+</details>

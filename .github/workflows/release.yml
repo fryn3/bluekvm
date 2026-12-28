@@ -1,0 +1,181 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:  # Rehearse the build and signing on main without publishing.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    if: >-
+      github.repository == 'fryn3/bluekvm' &&
+      ((github.event_name == 'push' && github.event.created && !github.event.deleted) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the version and commit
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          args=()
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+            args=(--tag "$GITHUB_REF_NAME" --after "$latest")
+          fi
+          version=$(python3 .github/scripts/version.py "${args[@]}")
+          echo "number=$version" >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/checks.yml
+    with:
+      release: true
+
+  sign:
+    name: Sign Android and verify installers
+    needs: [version, checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    environment:
+      name: android-release
+      deployment: false
+    env:
+      VERSION: ${{ needs.version.outputs.number }}
+      CERT_SHA256: 664aa83f6bdaaad313607900e1153f8cd6c641f8d7df1b87399488f9cfbc37b2
+    steps:
+      # Use only this run's artifacts. Do not check out or run project code here.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: inputs
+          digest-mismatch: error
+      - name: Check the packages before signing
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          fi
+          echo "$tools" >> "$GITHUB_PATH"
+          deb="bluekvm_${VERSION}_amd64.deb"
+          setup="bluekvm-$VERSION-windows-x64-setup.exe"
+          test "$(dpkg-deb -f "inputs/linux-amd64/$deb" Version)" = "$VERSION"
+          test -s "inputs/windows-x64/$setup"
+          mkdir dist
+          cp "inputs/linux-amd64/$deb" "inputs/windows-x64/$setup" dist/
+          cp inputs/android-unsigned/native-sources.tar.gz "dist/bluekvm-$VERSION-android-native-sources.tar.gz"
+          sed "s/@VERSION@/$VERSION/g" inputs/android-unsigned/release-notes.md.in > notes.md
+          apk=inputs/android-unsigned/app-release-unsigned.apk
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt2" dump badging "$apk" > badging.txt
+          IFS=. read -r major minor patch <<< "$VERSION"
+          code=$((major * 1000000 + minor * 1000 + patch))
+          grep -F "package: name='io.github.bluekvm.app' versionCode='$code' versionName='$VERSION'" badging.txt
+          grep -F "native-code: 'arm64-v8a' 'x86_64'" badging.txt
+          if grep -q '^application-debuggable' badging.txt; then exit 1; fi
+      - name: Sign with the Android release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/bluekvm-XXXXXXXX.p12")
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "${KEYSTORE_BASE64:?Missing Android keystore}" | base64 --decode > "$key"
+          unset KEYSTORE_BASE64
+          apksigner sign --ks "$key" --ks-type PKCS12 --ks-pass env:STORE_PASSWORD \
+            --key-pass env:STORE_PASSWORD --v4-signing-enabled false \
+            --out "dist/bluekvm-$VERSION-android.apk" inputs/android-unsigned/app-release-unsigned.apk
+      - name: Verify the certificate, alignment and release files
+        run: |
+          set -euo pipefail
+          cd dist
+          apk="bluekvm-$VERSION-android.apk"
+          apksigner verify --verbose --print-certs "$apk" > ../certificate.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" ../certificate.txt
+          grep -Fx 'Number of signers: 1' ../certificate.txt
+          zipalign -c -P 16 4 "$apk"
+          sha256sum "bluekvm-$VERSION-android-native-sources.tar.gz" "$apk" \
+            "bluekvm-$VERSION-windows-x64-setup.exe" "bluekvm_${VERSION}_amd64.deb" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          test "$(find . -mindepth 1 | wc -l)" -eq 5
+          for asset in *; do
+            grep -Fq "/releases/download/v$VERSION/$asset)" ../notes.md
+          done
+          echo "All three installers for $VERSION passed verification." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "Rehearsal only. No tag, signed APK or release was published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        with:
+          name: verified-release
+          path: |
+            dist/
+            notes.md
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [version, sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: publish-bluekvm
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-release
+          digest-mismatch: error
+      - name: Publish only after every uploaded file matches its SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          test "$tag" = "$GITHUB_REF_NAME"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          test "$latest" != "$tag"
+          test "$(printf '%s\n' "$latest" "$tag" | sort -V | tail -1)" = "$tag"
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          gh release create "$tag" --verify-tag --target "$GITHUB_SHA" --draft \
+            --title "bluekvm $VERSION" --notes-file notes.md dist/*
+          gh release view "$tag" --json tagName,isDraft,assets > draft.json
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          draft = json.loads(Path("draft.json").read_text())
+          local = {p.name: "sha256:" + hashlib.sha256(p.read_bytes()).hexdigest() for p in Path("dist").iterdir()}
+          remote = {a["name"]: a["digest"] for a in draft["assets"] if a["state"] == "uploaded"}
+          if not draft["isDraft"] or draft["tagName"] != os.environ["GITHUB_REF_NAME"]:
+              raise SystemExit("The draft does not match the tag")
+          if len(draft["assets"]) != 5 or len(local) != 5 or local != remote:
+              raise SystemExit("Release files did not match. The release remains a draft.")
+          PY
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

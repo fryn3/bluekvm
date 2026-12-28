@@ -2,8 +2,15 @@ name: Checks
 
 on:
   push:
+    branches: ['**']
+    tags-ignore: ['v*.*.*']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -53,7 +60,7 @@ jobs:
           test -s /usr/share/doc/bluekvm/copyright
           /usr/bin/bluekvm --help
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.os == 'Linux' && (inputs.release || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         with:
           name: linux-amd64
           path: target/packages/bluekvm_*_amd64.deb
@@ -102,7 +109,7 @@ jobs:
           $result = Start-Process -FilePath "$dir\unins000.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
           if ($result.ExitCode -or (Test-Path $env:BLUEKVM_EXE) -or (Test-Path $shortcut)) { throw 'Uninstall failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (inputs.release || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         with:
           name: windows-x64
           path: target/packages/*-windows-x64-setup.exe
@@ -130,3 +137,17 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;29.0.14206865' 'cmake;3.31.6'
       - run: ./gradlew --console=plain :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: Collect release inputs without signing credentials
+        if: inputs.release
+        run: |
+          mkdir release-inputs
+          cp app/build/outputs/apk/release/app-release-unsigned.apk release-inputs/
+          cp ../.github/release-notes.md.in release-inputs/
+          python3 ../.github/scripts/native_sources.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.release
+        with:
+          name: android-unsigned
+          path: android/release-inputs/
+          if-no-files-found: error
+          retention-days: 1

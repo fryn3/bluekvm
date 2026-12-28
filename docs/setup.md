@@ -171,3 +171,4 @@ audio latency. Plan for a wired keyboard in Recovery or at FileVault unlock.
 
 For the full command list, run `cargo run --locked --release -- --help`.
 See the [desktop guide](guide.md) for detailed settings and troubleshooting.
+Maintainers can follow the [release guide](releasing.md) to publish all three packages.
