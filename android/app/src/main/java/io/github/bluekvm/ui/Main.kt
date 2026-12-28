@@ -181,7 +181,7 @@ fun Main(
             }
             val area = @Composable { modifier: Modifier ->
                 Column(modifier) {
-                    Banner(link, transport, kvm, onPair, onBluetoothOn, onAskPermissions)
+                    Banner(link, transport, o, kvm, onPair, onBluetoothOn, onAskPermissions)
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         AndroidView(factory = { video }, modifier = Modifier.fillMaxSize())
                         // Route individual pointers to the video, floating keyboard or buttons independently.
@@ -317,6 +317,7 @@ private fun MacKeysButton(kvm: Kvm) {
 fun linkText(s: LinkState): String = when (s) {
     is LinkState.Connected -> tr("Connected to {0}", s.name)
     is LinkState.LeRestored -> tr("Test the keyboard and pointer. If either fails, reconnect on the Mac.")
+    LinkState.LeNotDetected -> tr("No Bluetooth LE connection. To switch from Classic, forget the pairing on both devices and pair again in LE mode.")
     LinkState.LeUnavailable -> tr("Bluetooth LE input is offline. Reconnect on the Mac or choose Classic Bluetooth.")
     LinkState.Connecting -> tr("Connecting to the Mac…")
     is LinkState.Lost -> "${tr(s.why)}." +
@@ -343,15 +344,24 @@ private fun pairingText(link: LinkState.Pairing, transport: Transport?): String 
 
 @Composable
 private fun Banner(
-    link: LinkState, transport: Transport?, kvm: Kvm, onPair: () -> Unit, onBluetoothOn: () -> Unit, onAskPermissions: () -> Unit,
+    link: LinkState, transport: Transport?, o: Options, kvm: Kvm,
+    onPair: () -> Unit, onBluetoothOn: () -> Unit, onAskPermissions: () -> Unit,
 ) {
     if (link is LinkState.Connected) return
+    // Older builds could save the same Mac for both profiles without ever establishing LE.
+    val switching = transport == Transport.Le && o.classicMac != null && o.leSubscriptions == 0 &&
+        (o.leMac == null || o.leMac == o.classicMac) && (link is LinkState.Lost || link == LinkState.NotPaired)
     val banner: Pair<Color, Pair<String, () -> Unit>?> = when (link) {
         LinkState.Connecting -> Yellow to null
         is LinkState.LeRestored -> Yellow to (tr("Input works") to { kvm.confirmLeInput(link) })
+        LinkState.LeNotDetected -> Red to (tr("Classic Bluetooth") to { kvm.setTransport(Transport.Classic) })
         LinkState.LeUnavailable -> Red to (tr("Try again") to { kvm.restartLink() })
         is LinkState.Pairing -> Yellow to (tr("Cancel") to { kvm.restartLink() })
-        is LinkState.Lost -> Yellow to if (link.macReconnects) null else (tr("Reconnect") to { kvm.reconnect() })
+        is LinkState.Lost -> Yellow to when {
+            switching -> tr("Pair again…") to onPair
+            link.macReconnects -> null
+            else -> tr("Reconnect") to { kvm.reconnect() }
+        }
         LinkState.BluetoothOff -> Red to (tr("Turn on Bluetooth") to onBluetoothOn)
         LinkState.NoPermission -> Red to (tr("Allow") to onAskPermissions)
         LinkState.NotPaired -> Yellow to (tr("Pair…") to onPair)
@@ -366,8 +376,13 @@ private fun Banner(
         Box(Modifier.size(10.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(8.dp))
         // Keep pairing instructions beside the image so the tablet can serve as the Mac display during setup.
-        val text = if (link is LinkState.Pairing) pairingText(link, transport) else linkText(link)
-        val detail = link is LinkState.Pairing || link is LinkState.LeRestored || link == LinkState.LeUnavailable
+        val text = when {
+            link is LinkState.Pairing -> pairingText(link, transport)
+            switching -> linkText(LinkState.LeNotDetected)
+            else -> linkText(link)
+        }
+        val detail = switching || link is LinkState.Pairing || link is LinkState.LeRestored ||
+            link == LinkState.LeUnavailable || link == LinkState.LeNotDetected
         Text(text, Modifier.weight(1f), fontSize = 13.sp, color = Color.White, maxLines = if (detail) 4 else 2)
         if (action != null) TextButton(onClick = action.second) { Text(action.first) }
     }

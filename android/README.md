@@ -96,10 +96,18 @@ your own key. Keep private signing material outside the project.
 
 Tap **Fit** to return to the full desktop.
 
-Leave the Bluetooth setting on **Automatic** for the first connection. On
-the Galaxy Tab A9 used for the recording, Classic Bluetooth worked. In an
-earlier Bluetooth LE test, macOS showed a connection but ignored input.
-The Redmi Note 11 Pro has also been tested with Classic Bluetooth.
+Leave Bluetooth on **Automatic** for the first connection. Classic Bluetooth
+has been tested on the Galaxy Tab A9 and Redmi Note 11 Pro. Bluetooth LE
+has been tested on a Galaxy Tab A9 running Android 16 with a Mac mini.
+
+When switching a paired Galaxy Tab A9 to **Bluetooth LE**, the Mac may
+reopen its Classic connection. It can subscribe to both input reports over
+Classic GATT while ignoring every keystroke and pointer movement. If bluekvm
+cannot verify LE, use **Classic Bluetooth** to resume control. To switch to
+LE, keep another mouse and keyboard available, forget this pairing on the
+Mac and the tablet, then pair again with **Bluetooth LE** selected. Returning
+to Classic may require pairing again. The app never removes a system pairing
+when you change the connection type.
 
 Video and input work independently. Try 720p if 1080p feels slow.
 
@@ -127,14 +135,18 @@ advertising and, on Android 12 or later, **Nearby devices** access.
    fresh pairing, first remove the old pairing on both devices if you are
    prepared to pair them again. Choose **Pair…** or **Pair again…**, connect
    from **System Settings → Bluetooth** on the Mac and confirm matching codes.
-   Check that bluekvm waits for the HID services and both input subscriptions.
+   Check that bluekvm waits for the HID services, a verified LE transport
+   and both input subscriptions. On older Android versions bluekvm needs a
+   successful LE PHY reading. If the stack cannot report it, use Classic.
    Seeing *Connected* in macOS alone does not establish that input works.
 2. In **Trackpad**, scroll a long page with two fingers. Move the pointer to
    TextEdit, drag the window by its title bar, release it and click in the
-   document. Type `abc`, hold Shift for `D`, release
-   Shift and type `e`. With the ABC layout, check for exactly `abcDe`, no
-   key repeat and no dragging after release. Repeat this check after each
-   reconnection.
+   document. Type `1x,x.x abc`, hold Shift for `D`, release Shift and type
+   `e`, then press Return. With the ABC layout, check for exactly
+   `1x,x.x abcDe` and a single line break. Check for dragging after release.
+   Repeat after each reconnection. A Mac that reconnects may need several
+   seconds to refresh its HID services. Wait until **Connecting to the Mac…**
+   disappears. Keystrokes during connection are discarded.
 3. Leave bluekvm open. On the Mac disconnect the tablet, then reconnect it
    without forgetting the pairing. Also turn Bluetooth off and on on the
    tablet. Check that the green status disappears on loss, that input made

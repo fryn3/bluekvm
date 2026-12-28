@@ -14,6 +14,8 @@ sealed interface LinkState {
     data class Connected(val name: String, val since: Long, val restoredFrom: LeRestored? = null) : LinkState
     /** A bonded Mac may keep its HID subscriptions without writing them again. Allow a manual check. */
     class LeRestored : LinkState
+    /** The Mac opened GATT but Android could not verify an LE transport. */
+    data object LeNotDetected : LinkState
     /** Discovery or delivery failed. Retry with a fresh GATT server. */
     data object LeUnavailable : LinkState
     /** Classic requires a reconnect request. A BLE host may reconnect on its own. */

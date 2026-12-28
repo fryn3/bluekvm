@@ -58,6 +58,7 @@ class DiagnosticReportTest {
     @Test fun reportDistinguishesUnconfirmedAndUnavailableInput() {
         for ((state, label) in listOf(
             LinkState.LeRestored() to "LE input awaiting confirmation",
+            LinkState.LeNotDetected to "LE transport not confirmed",
             LinkState.LeUnavailable to "LE input unavailable",
         )) {
             val report = diagnosticReport(Options(macName = privateText), Transport.Le, state, VideoState.NoCard, SoundState.Off, log)

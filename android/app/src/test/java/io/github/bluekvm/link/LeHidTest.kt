@@ -75,6 +75,7 @@ class LeHidTest {
         fun start() {
             hid.published()
             hid.connected("mac")
+            hid.phyRead("mac", true)
             subscribeBoth()
             hid.sent("mac", true)
             assertTrue(state.connected)
@@ -99,6 +100,69 @@ class LeHidTest {
         hid.sent("mac", true)
         assertEquals(listOf(idleReport(KEYBOARD_ID), down, RELEASE_ALL, up), sent.map { it.second })
         assertTrue(state.connected)
+    }
+
+    @Test fun cachedMacCannotTypeTwiceWhileItRediscoversHid() = with(Radio(saved = 3)) {
+        hid.published()
+        hid.connected("mac")
+        hid.phyRead("mac", true)
+        subscribeBoth()
+        subscribeBoth()
+        hid.mapSent("mac")
+        assertFalse(hid.duplicateMap("mac"))
+        advance(2000)
+        assertFalse(hid.duplicateMap("mac"))
+        hid.mapSent("other")
+        assertFalse(hid.duplicateMap("mac"))
+        hid.mapSent("mac")
+        assertTrue(hid.duplicateMap("mac"))
+        assertFalse(hid.duplicateMap("other"))
+        subscribeBoth()
+        advance(1599)
+        assertTrue(sent.isEmpty())
+        assertNull(hid.inputToken)
+        advance(1)
+        assertFalse(hid.duplicateMap("mac"))
+        assertEquals(listOf("mac" to idleReport(KEYBOARD_ID)), sent)
+        assertFalse(state.acceptsInput)
+        hid.sent("mac", true)
+        assertTrue(state.connected)
+        assertEquals(listOf(2000L), probes)
+    }
+
+    @Test fun disconnectDuringRefreshAllowsSameMacToReadAgainAndCancelsPendingInput() = with(Radio(saved = 3)) {
+        hid.published()
+        hid.connected("mac")
+        hid.phyRead("mac", true)
+        subscribeBoth()
+        advance(2100)
+        hid.mapSent("mac")
+        assertTrue(hid.duplicateMap("mac"))
+        hid.disconnected("mac")
+        hid.connected("mac")
+        hid.phyRead("mac", true)
+        subscribeBoth()
+        advance(2100)
+        assertFalse(hid.duplicateMap("mac"))
+        hid.subscribe("mac", KEYBOARD_ID, false)
+        advance(2000)
+        assertTrue(sent.isEmpty())
+        assertFalse(state.acceptsInput)
+        hid.subscribe("mac", KEYBOARD_ID, true)
+        hid.sent("mac", true)
+        assertTrue(state.connected)
+    }
+
+    @Test fun cachedMacWithFailedRefreshOffersRetryInsteadOfAcceptingEarlyInput() = with(Radio(saved = 3)) {
+        probeAccepted = false
+        hid.published()
+        hid.connected("mac")
+        hid.phyRead("mac", true)
+        subscribeBoth()
+        advance(10_000)
+        assertEquals(listOf(2000L, 4000L, 6000L), probes)
+        assertTrue(sent.isEmpty())
+        assertEquals(LinkState.LeUnavailable, state)
     }
 
     @Test fun confirmationKeepsTheRestoredInputSession() = with(Radio(saved = 3)) {
@@ -137,11 +201,14 @@ class LeHidTest {
         assertTrue(changes.isEmpty())
         bond = BOND_BONDED
         advance(500)
-        assertEquals(listOf("mac" to 2), changes)
+        assertTrue(changes.isEmpty())
         hid.subscribe("mac", KEYBOARD_ID, true)
         assertFalse(state.acceptsInput)
         assertTrue(sent.isEmpty())
         hid.published()
+        assertEquals(1, reads)
+        assertTrue(sent.isEmpty())
+        hid.phyRead("mac", true)
         assertEquals(listOf("mac" to idleReport(KEYBOARD_ID)), sent)
         assertEquals(LinkState.Connecting, state)
         hid.sent("other", true)
@@ -238,10 +305,98 @@ class LeHidTest {
         assertEquals(2, reads)
         hid.phyRead("mac", false)
         advance(35_000)
-        assertEquals(LinkState.LeUnavailable, state)
+        assertEquals(LinkState.LeNotDetected, state)
         assertTrue(sent.isEmpty())
         assertTrue(probes.isEmpty())
         assertTrue(changes.isEmpty())
+    }
+
+    @Test fun classicGattWithBothFreshWritesCannotEnableOrSaveInput() {
+        for (early in listOf(true, false)) with(Radio()) {
+            hid.published()
+            hid.connected("mac")
+            if (early) subscribeBoth()
+            hid.phyRead("mac", false)
+            subscribeBoth()
+            subscribeBoth() // macOS can write both twice, even on the wrong transport.
+            advance(35_000)
+            assertEquals(LinkState.LeNotDetected, state)
+            assertNull(hid.inputToken)
+            assertTrue(changes.isEmpty())
+            assertTrue(sent.isEmpty())
+            assertTrue(probes.isEmpty())
+        }
+    }
+
+    @Test fun failedTransportCheckRetriesEvenWithBothSubscriptions() = with(Radio()) {
+        hid.published()
+        hid.connected("mac")
+        hid.phyRead("mac", false)
+        subscribeBoth()
+        advance(4000)
+        assertEquals(2, reads)
+        assertTrue(sent.isEmpty())
+        hid.phyRead("mac", true)
+        assertEquals(listOf("mac" to 3), changes)
+        assertEquals(LinkState.Connecting, state)
+        hid.sent("mac", true)
+        assertTrue(state.connected)
+    }
+
+    @Test fun missingPhyCallbackDoesNotAuthorizeFreshOrCachedInput() = with(Radio(saved = 3)) {
+        hid.published()
+        hid.connected("mac")
+        subscribeBoth()
+        advance(35_000)
+        assertEquals(LinkState.LeNotDetected, state)
+        assertTrue(sent.isEmpty())
+        assertTrue(probes.isEmpty())
+        assertEquals(1, reads)
+        hid.disconnected("mac")
+        hid.connected("mac")
+        subscribeBoth()
+        hid.phyRead("mac", true) // Drain the old connection's reply even with fresh subscriptions.
+        assertEquals(2, reads)
+        assertTrue(sent.isEmpty())
+        hid.phyRead("mac", false)
+        assertEquals(LinkState.LeNotDetected, state)
+        assertTrue(sent.isEmpty())
+    }
+
+    @Test fun retryAfterDiscoveryDeadlineCanRestoreARealLeConnection() = with(Radio(saved = 3)) {
+        hid.published()
+        hid.connected("mac")
+        hid.phyRead("mac", false)
+        for (delay in listOf(4000L, 6000L, 20_000L)) {
+            advance(delay)
+            hid.phyRead("mac", false)
+        }
+        advance(5000)
+        assertEquals(LinkState.LeNotDetected, state)
+        assertTrue(probes.isEmpty())
+        hid.reconnect()
+        assertEquals(5, reads)
+        hid.phyRead("mac", true)
+        advance(4000)
+        hid.sent("mac", true)
+        assertTrue(state is LinkState.LeRestored)
+    }
+
+    @Test fun wrongTransportDuringPairingCannotReplaceThePreviousMac() = with(Radio(saved = 3)) {
+        hid.published()
+        hid.pairing()
+        hid.connected("other")
+        subscribeBoth("other")
+        hid.phyRead("other", false)
+        assertEquals(LinkState.LeNotDetected, state)
+        assertTrue(changes.isEmpty())
+        assertTrue(sent.isEmpty())
+        hid.disconnected("other")
+        hid.connected("mac")
+        hid.phyRead("mac", true)
+        advance(4000)
+        hid.sent("mac", true)
+        assertTrue(state is LinkState.LeRestored)
     }
 
     @Test fun pairingExpiryDisconnectAndCloseInvalidateDelayedBondWork() {
@@ -308,10 +463,12 @@ class LeHidTest {
         hid.send(stale, mouseReport(1, 20, 30))
         hid.disconnected("mac")
         hid.connected("mac")
+        hid.phyRead("mac", true)
         subscribeBoth()
         assertEquals(2, sent.size)
         hid.sent("mac", true)
         assertFalse(state.connected)
+        advance(3600)
         assertEquals(idleReport(KEYBOARD_ID), sent.last().second)
         hid.sent("mac", true)
         assertTrue(state.connected)
@@ -335,6 +492,7 @@ class LeHidTest {
         assertFalse(state.acceptsInput)
         assertFalse(hid.subscribed("new", KEYBOARD_ID))
         hid.subscribe("new", KEYBOARD_ID, true)
+        hid.phyRead("new", true)
         hid.sent("new", true)
         assertEquals("new", (state as LinkState.Connected).name)
         hid.send(stale, KeyboardState(1).report())
@@ -375,6 +533,7 @@ class LeHidTest {
         encrypted = false
         hid.published()
         hid.connected("mac")
+        hid.phyRead("mac", true)
         subscribeBoth()
         advance(3000)
         assertTrue(sent.isEmpty())

@@ -475,6 +475,7 @@
   "Connecting to the Mac…": "Conectando al Mac…",
   "Test the keyboard and pointer. If either fails, reconnect on the Mac.": "Prueba el teclado y el puntero. Si alguno falla, vuelve a conectarte desde el Mac.",
   "Input works": "Funcionan",
+  "No Bluetooth LE connection. To switch from Classic, forget the pairing on both devices and pair again in LE mode.": "Sin conexión Bluetooth LE. Para cambiar desde Classic, elimina el enlace en ambos dispositivos y vuelve a enlazarlos en modo LE.",
   "Bluetooth LE input is offline. Reconnect on the Mac or choose Classic Bluetooth.": "No hay entrada por Bluetooth LE. Vuelve a conectarte desde el Mac o elige Bluetooth clásico.",
   " It will reconnect automatically when awake.": " Se reconectará automáticamente al salir del reposo.",
   "Bluetooth unavailable. You can still view the Mac.": "Bluetooth no disponible. Aún puedes ver el Mac.",

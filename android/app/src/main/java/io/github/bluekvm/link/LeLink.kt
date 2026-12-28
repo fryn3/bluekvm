@@ -127,21 +127,30 @@ class LeLink(
         override fun name(address: String) = device(address).name ?: "Mac"
         override fun save(address: String, subscriptions: Int) = onPaired(address, name(address), subscriptions)
         override fun advertise(on: Boolean) = this@LeLink.advertise(on)
-        override fun readPhy(address: String) {
-            // Some vendor stacks lack PHY reporting. Explicit encrypted CCCD writes still work.
-            try {
-                server?.readPhy(device(address))
-            } catch (_: UnsupportedOperationException) {
-                Log.w("BLE: PHY reporting unavailable")
-            } catch (e: SecurityException) {
-                if (!permitted()) throw e
-                Log.w("BLE: PHY reporting denied")
-            }
-        }
+        override fun readPhy(address: String) = checkTransport(address)
         override fun databaseChanged(done: (Boolean) -> Unit) = changeDatabase(done)
         override fun notify(address: String, report: Report) = devices[address]?.let { sendNow(it, report) } ?: false
     })
     override val state: StateFlow<LinkState> = hid.state
+
+    /** A GATT connection alone can be BR/EDR. Prefer a direct LE query on API 36.1 and later. */
+    private fun checkTransport(address: String) {
+        if (Build.VERSION.SDK_INT >= 36 && Build.VERSION.SDK_INT_FULL >= Build.VERSION_CODES_FULL.BAKLAVA_1) {
+            val le = device(address).isConnected(BluetoothDevice.TRANSPORT_LE)
+            post { hid.phyRead(address, le) }
+            return
+        }
+        try {
+            server?.readPhy(device(address))
+            return
+        } catch (_: UnsupportedOperationException) {
+            Log.w("BLE: PHY reporting unavailable")
+        } catch (e: SecurityException) {
+            if (!permitted()) throw e
+            Log.w("BLE: PHY reporting denied")
+        }
+        post { hid.phyRead(address, false) }
+    }
 
     private fun permitted() = Build.VERSION.SDK_INT < 31 ||
         (context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
@@ -299,6 +308,14 @@ class LeLink(
         override fun onCharacteristicReadRequest(
             device: BluetoothDevice, requestId: Int, offset: Int, c: BluetoothGattCharacteristic,
         ) = post {
+            if (c.uuid == REPORT_MAP && offset == 0) {
+                if (hid.duplicateMap(device.address)) {
+                    server?.sendResponse(device, requestId, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, offset, null)
+                } else if (server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, REPORT_DESCRIPTOR) == true) {
+                    hid.mapSent(device.address)
+                }
+                return@post
+            }
             val id = inputId(c)
             val value = if (id == null) values[key(c)] ?: ByteArray(0) else {
                 val last = lastInput[id]

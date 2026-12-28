@@ -52,6 +52,9 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
         var started = false
         var bondDeadline = 0L
         var announced = false
+        var waitForRefresh = subscriptions == BOTH
+        var refreshing = false
+        var mapServed = false
         val discovery = Any()
         val announce = Any()
     }
@@ -160,7 +163,7 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
 
     fun accepts(address: String): Boolean = !closed && address in peers &&
         (if (pairingUntil != 0L) port.now() < pairingUntil && (host == null || host?.address == address)
-        else address == mac)
+        else address == (host?.address ?: mac))
 
     fun subscribed(address: String, id: Int): Boolean =
         accepts(address) && (peers.getValue(address).subscriptions and bit(id)) != 0
@@ -187,11 +190,10 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
             else disconnected(address)
             return
         }
-        if (!peer.started) {
-            if (pairingUntil == 0L) remember(address, peer.subscriptions)
-            return start(peer)
-        }
-        remember(address, peer.subscriptions)
+        // Even before LE is verified, a disable must invalidate the corresponding cached bit.
+        if (!peer.phy && !on && address == mac) remember(address, saved and field.inv())
+        if (!peer.started) return start(peer)
+        if (peer.phy) remember(address, peer.subscriptions)
         if (!on || state.value == LinkState.LeUnavailable) {
             state.value = LinkState.Connecting
             discover(peer)
@@ -226,7 +228,6 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
                 if (peer.fresh != 0) {
                     pairingUntil = 0
                     port.cancel(pairingTimer)
-                    remember(peer.address, peer.subscriptions)
                 }
             }
             else -> {
@@ -235,12 +236,13 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
                 return
             }
         }
-        if (!published || peer.address != mac || pairingUntil != 0L) return
+        if (!published || pairingUntil != 0L) return
         peer.started = true
         state.value = LinkState.Connecting
-        if (peer.fresh != BOTH) requestPhy(peer)
+        // macOS also discovers HID, writes both CCCDs and acknowledges sends over Classic GATT.
+        // Verify every connection, even if both writes arrived before publication or bonding.
+        requestPhy(peer)
         discover(peer)
-        ready(peer)
         monitor(peer)
     }
 
@@ -252,10 +254,20 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
     fun phyRead(address: String, le: Boolean) {
         val requested = phyRequests.remove(address) ?: return
         val peer = host ?: return
-        if (peer.address != address || !peer.started || peer.fresh == BOTH) return
+        if (peer.address != address || !peer.started) return
         if (requested !== peer) return requestPhy(peer)
-        if (!le || port.bond(address) != BluetoothDevice.BOND_BONDED) return
+        if (!live(peer)) return disconnected(address)
+        if (!le) {
+            state.value = LinkState.LeNotDetected
+            return
+        }
         peer.phy = true
+        if (state.value == LinkState.LeNotDetected) {
+            // A delayed answer can arrive after the last scheduled probe.
+            state.value = LinkState.Connecting
+            discover(peer)
+        }
+        if (peer.fresh != 0) remember(address, peer.subscriptions)
         ready(peer)
     }
 
@@ -275,8 +287,8 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
         for (delay in listOf(4000L, 10_000L, 30_000L)) {
             port.after(peer.discovery, delay) {
                 if (host !== peer || state.value.connected) return@after
-                if (peer.fresh == BOTH) ready(peer)
-                else if (!peer.phy && peer.fresh == 0 && !peer.requireFresh) requestPhy(peer)
+                if (!peer.phy) requestPhy(peer)
+                else if (peer.fresh == BOTH) ready(peer)
                 else if (port.encrypted(peer.address)) {
                     port.databaseChanged()
                     peer.canRestore = true
@@ -285,24 +297,29 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
             }
         }
         port.after(peer.discovery, 35_000) {
-            if (host === peer && output == null) state.value = LinkState.LeUnavailable
+            if (host === peer && output == null) {
+                state.value = if (peer.phy) LinkState.LeUnavailable else LinkState.LeNotDetected
+            }
         }
     }
 
     private fun ready(peer: Peer) {
-        if (!peer.started || host !== peer) return
+        if (!peer.started || host !== peer || !peer.phy) return
         if (peer.address in missingCallbacks) {
             state.value = LinkState.LeUnavailable
             return
         }
-        val restored = peer.phy && peer.canRestore && !peer.requireFresh && peer.subscriptions == BOTH
+        val restored = peer.canRestore && !peer.requireFresh && peer.subscriptions == BOTH
         if (peer.fresh != BOTH && !restored) return
         if (!live(peer)) return disconnected(peer.address)
         if (!port.encrypted(peer.address)) return
+        if (restored) peer.waitForRefresh = false
         if (peer.fresh == BOTH) {
             peer.requireFresh = false
             port.cancel(peer.discovery)
             announce(peer)
+            // A cached Mac can initially subscribe twice. Hold input until it has rebuilt its HID clients.
+            if (peer.waitForRefresh) return
         }
         if (output == null) {
             output = Output(peer)
@@ -319,9 +336,33 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
             port.databaseChanged { changed ->
                 if (host !== peer || peer.fresh != BOTH) return@databaseChanged
                 peer.announced = changed
-                if (!changed && attempt < 3) announce(peer, attempt + 1)
+                if (!changed) {
+                    if (attempt < 3) announce(peer, attempt + 1)
+                    else if (peer.waitForRefresh) state.value = LinkState.LeUnavailable
+                    return@databaseChanged
+                }
+                peer.refreshing = true
+                port.after(peer, 1600) {
+                    peer.refreshing = false
+                    if (host === peer && peer.waitForRefresh) {
+                        peer.waitForRefresh = false
+                        if (peer.fresh == BOTH) ready(peer)
+                    }
+                }
             }
         }
+    }
+
+    // During Service Changed rediscovery macOS may open two HID clients and deliver each key twice.
+    // Only suppress a second start of a successfully served map in this connection's refresh window.
+    fun duplicateMap(address: String): Boolean {
+        val peer = host ?: return false
+        return peer.address == address && peer.refreshing && peer.mapServed
+    }
+
+    fun mapSent(address: String) {
+        val peer = host ?: return
+        if (peer.address == address && peer.refreshing) peer.mapServed = true
     }
 
     private fun markConnected(peer: Peer) {
@@ -339,8 +380,10 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
     }
 
     fun reconnect() {
-        if (closed || !published || pairingUntil != 0L || mac == null || state.value.acceptsInput) return
-        if (host == null && state.value is LinkState.Lost) port.advertise(true)
+        if (closed || !published || pairingUntil != 0L || state.value.acceptsInput) return
+        val peer = host
+        if (peer != null && state.value == LinkState.LeNotDetected) requestPhy(peer)
+        else if (peer == null && mac != null && state.value is LinkState.Lost) port.advertise(true)
     }
 
     fun send(token: Any, report: Report) {

@@ -475,6 +475,7 @@
   "Connecting to the Mac…": "Mac’e bağlanıyor…",
   "Test the keyboard and pointer. If either fails, reconnect on the Mac.": "Klavyeyi ve işaretçiyi deneyin. Biri çalışmazsa Mac üzerinden yeniden bağlanın.",
   "Input works": "Giriş çalışıyor",
+  "No Bluetooth LE connection. To switch from Classic, forget the pairing on both devices and pair again in LE mode.": "Bluetooth LE bağlantısı yok. Classic’ten geçmek için her iki cihazda da eşlemeyi kaldırın ve LE modunda yeniden eşleyin.",
   "Bluetooth LE input is offline. Reconnect on the Mac or choose Classic Bluetooth.": "Bluetooth LE ile giriş kullanılamıyor. Mac üzerinden yeniden bağlanın veya Klasik Bluetooth’u seçin.",
   " It will reconnect automatically when awake.": " Uyanınca otomatik bağlanır.",
   "Bluetooth unavailable. You can still view the Mac.": "Bluetooth kullanılamıyor. Mac’i yine de görebilirsiniz.",
