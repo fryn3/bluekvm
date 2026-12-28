@@ -55,6 +55,17 @@ class DiagnosticReportTest {
         )
     }
 
+    @Test fun reportDistinguishesUnconfirmedAndUnavailableInput() {
+        for ((state, label) in listOf(
+            LinkState.LeRestored() to "LE input awaiting confirmation",
+            LinkState.LeUnavailable to "LE input unavailable",
+        )) {
+            val report = diagnosticReport(Options(macName = privateText), Transport.Le, state, VideoState.NoCard, SoundState.Off, log)
+            assertTrue(report.contains("Bluetooth: $label, transport Bluetooth LE"))
+            assertPrivateDataAbsent(report)
+        }
+    }
+
     @Test fun namesAndErrorDetailsStayOnScreen() {
         val links = listOf(
             LinkState.Connected(privateText, 1234), LinkState.Lost(privateText, true),

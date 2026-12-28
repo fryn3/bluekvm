@@ -98,7 +98,10 @@ class Kvm(private val context: Context) {
     /** Start the link and capture after permission checks. Repeated calls refresh audio readiness. */
     fun start() {
         startSound()
-        if (started) return
+        if (started) {
+            if (_linkState.value == LinkState.NoPermission) restartLink()
+            return
+        }
         started = true
         if (!receiverOn) {
             val f = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
@@ -154,11 +157,12 @@ class Kvm(private val context: Context) {
             Transport.Classic -> ClassicLink(context, a, o.classicMac, o.keyboardType) { address, name ->
                 settings.update { it.copy(classicMac = address, macName = name) }
             }
-            Transport.Le -> LeLink(context, a, o.leMac, o.keyboardType) { address, name ->
-                settings.update { it.copy(leMac = address, macName = name) }
+            Transport.Le -> LeLink(context, a, o.leMac, o.leSubscriptions, o.keyboardType) { address, name, subscriptions ->
+                settings.update { it.copy(leMac = address, macName = name, leSubscriptions = subscriptions) }
             }
         }
         link = l
+        if (t == Transport.Le) _linkState.value = l.state.value
         _transport.value = t
         Log.i("Mac connection: ${t.title}${if (auto) " (automatic)" else ""}")
         watching = scope.launch {
@@ -187,11 +191,16 @@ class Kvm(private val context: Context) {
 
     /** Wait for Nearby devices permission. */
     fun noPermission() {
+        if (link?.transport == Transport.Le) closeLink()
         _linkState.value = LinkState.NoPermission
     }
 
     fun reconnect() {
         link?.reconnect()
+    }
+
+    fun confirmLeInput(restored: LinkState.LeRestored) {
+        (link as? LeLink)?.confirmInput(restored)
     }
 
     /** Switch the Mac input source with Control + Space and update the floating keyboard. */

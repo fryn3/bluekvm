@@ -97,8 +97,8 @@ your own key. Keep private signing material outside the project.
 Tap **Fit** to return to the full desktop.
 
 Leave the Bluetooth setting on **Automatic** for the first connection. On
-the Galaxy Tab A9 used for the recording, Classic Bluetooth worked. Forcing
-Bluetooth LE connected the tablet but did not deliver input in that session.
+the Galaxy Tab A9 used for the recording, Classic Bluetooth worked. In an
+earlier Bluetooth LE test, macOS showed a connection but ignored input.
 The Redmi Note 11 Pro has also been tested with Classic Bluetooth.
 
 Video and input work independently. Try 720p if 1080p feels slow.
@@ -115,6 +115,49 @@ type for the latest failure in each category.
 Device names and addresses, USB identifiers and paths, typed text, HID
 payloads, free-form error text and logcat history stay out of the report. Review
 the report before sharing it.
+
+### Check Bluetooth LE on a Galaxy Tab A9 and Mac
+
+Keep a separate mouse and keyboard available on the Mac. Use a blank TextEdit
+document and turn off **Keep awake** so idle keystrokes cannot affect the test.
+Quit any other build of bluekvm. Bluetooth LE requires Android peripheral
+advertising and, on Android 12 or later, **Nearby devices** access.
+
+1. In bluekvm choose **Settings → Connection type → Bluetooth LE**. For a
+   fresh pairing, first remove the old pairing on both devices if you are
+   prepared to pair them again. Choose **Pair…** or **Pair again…**, connect
+   from **System Settings → Bluetooth** on the Mac and confirm matching codes.
+   Check that bluekvm waits for the HID services and both input subscriptions.
+   Seeing *Connected* in macOS alone does not establish that input works.
+2. In **Trackpad**, scroll a long page with two fingers. Move the pointer to
+   TextEdit, drag the window by its title bar, release it and click in the
+   document. Type `abc`, hold Shift for `D`, release
+   Shift and type `e`. With the ABC layout, check for exactly `abcDe`, no
+   key repeat and no dragging after release. Repeat this check after each
+   reconnection.
+3. Leave bluekvm open. On the Mac disconnect the tablet, then reconnect it
+   without forgetting the pairing. Also turn Bluetooth off and on on the
+   tablet. Check that the green status disappears on loss, that input made
+   while offline is discarded and that the saved Mac can return automatically.
+4. Wait at least five seconds after a successful connection. Choose **Quit
+   bluekvm** and reopen it while the Mac remains paired. Try again after
+   leaving the app closed for a minute. A Mac that retains its subscriptions
+   may skip writing them again. If bluekvm asks you to test input, both
+   controls are enabled. Choose **Input works** only after checking step 2.
+   The [Android callback](https://developer.android.com/reference/android/bluetooth/BluetoothGattServerCallback#onNotificationSent(android.bluetooth.BluetoothDevice,%20int))
+   reports transmission. Only a check on the Mac confirms that it acted on the input.
+5. To exercise recovery, quit and reopen immediately after reconnecting.
+   Leave the app open for 35 seconds. It requests service rediscovery at
+   about 4, 10 and 30 seconds on a silent LE link. A Mac with no usable
+   subscriptions should stay offline. An upgrade from a build that saved
+   only the Mac address may need a fresh subscription. If either control fails, disconnect
+   and reconnect in Bluetooth settings on the Mac with bluekvm open. Use
+   **Try again** to restart the Android GATT server if offered. If needed,
+   pair again on both devices or switch to **Classic Bluetooth**.
+6. On Android 12 or later, deny **Nearby devices** and reopen the app. Check
+   that it requests access without reporting a connection. Restore access,
+   check input again, then return to **Automatic** and verify Classic input
+   on a tablet that supports it. Changing transport may require pairing again.
 
 ## Development
 
@@ -163,4 +206,5 @@ both features regardless of the Gradle options.
   the queue and halts the card before closing the connection.
 - [MacSound](app/src/main/java/io/github/bluekvm/audio/MacSound.kt) checks the audio route
   when the card is unplugged. [LeLink](app/src/main/java/io/github/bluekvm/link/LeLink.kt)
-  handles macOS rediscovery of HID services across app restarts.
+  exposes the GATT services. [LeHid](app/src/main/java/io/github/bluekvm/link/LeHid.kt)
+  manages per-host subscriptions, macOS rediscovery and the notification queue.

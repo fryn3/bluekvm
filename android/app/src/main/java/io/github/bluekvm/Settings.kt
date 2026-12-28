@@ -13,6 +13,8 @@ data class Options(
     val transport: Transport? = null,
     val classicMac: String? = null,
     val leMac: String? = null,
+    /** Notification bits written by this LE host, stored together with its address. */
+    val leSubscriptions: Int = 0,
     val macName: String? = null,
     val mode: Mode = Mode.Trackpad,
     val keyboardType: String = "ansi",
@@ -52,6 +54,7 @@ class Settings(private val context: Context) {
             transport = prefs.getString("transport", null)?.let { t -> Transport.entries.firstOrNull { it.name == t } },
             classicMac = prefs.getString("classic_mac", null),
             leMac = prefs.getString("le_mac", null),
+            leSubscriptions = prefs.getInt("le_subscriptions", 0),
             macName = prefs.getString("mac_name", null),
             mode = prefs.getString("mode", null)?.let { m -> Mode.entries.firstOrNull { it.name == m } } ?: d.mode,
             keyboardType = prefs.getString("keyboard_type", d.keyboardType)!!,
@@ -84,6 +87,7 @@ class Settings(private val context: Context) {
             .putString("transport", o.transport?.name)
             .putString("classic_mac", o.classicMac)
             .putString("le_mac", o.leMac)
+            .putInt("le_subscriptions", o.leSubscriptions)
             .putString("mac_name", o.macName)
             .putString("mode", o.mode.name)
             .putString("keyboard_type", o.keyboardType)

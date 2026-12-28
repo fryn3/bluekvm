@@ -88,6 +88,7 @@ import io.github.bluekvm.input.STICKY_KEYS
 import io.github.bluekvm.input.Sticky
 import io.github.bluekvm.link.LinkState
 import io.github.bluekvm.link.Transport
+import io.github.bluekvm.link.acceptsInput
 import io.github.bluekvm.typer.Speed
 import io.github.bluekvm.typer.layout
 import io.github.bluekvm.video.VideoState
@@ -144,7 +145,7 @@ fun Main(
         video.gestures.reverseScroll = o.reverseScroll
     }
     LaunchedEffect(link) {
-        video.online = link is LinkState.Connected
+        video.online = link.acceptsInput
     }
     LaunchedEffect(videoState) {
         (videoState as? VideoState.Streaming)?.let { video.setVideoSize(it.width, it.height) }
@@ -271,7 +272,7 @@ private fun StatusButton(kvm: Kvm, link: LinkState, onPair: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val (icon, color) = when (link) {
         is LinkState.Connected -> Ic.BT to Green
-        is LinkState.Connecting, is LinkState.Pairing -> Ic.BT_SEARCH to Yellow
+        is LinkState.Connecting, is LinkState.Pairing, is LinkState.LeRestored -> Ic.BT_SEARCH to Yellow
         is LinkState.Lost -> Ic.BT_OFF to Yellow
         else -> Ic.BT_OFF to Red
     }
@@ -290,7 +291,7 @@ private fun StatusButton(kvm: Kvm, link: LinkState, onPair: () -> Unit) {
 @Composable
 private fun MacKeysButton(kvm: Kvm) {
     var open by remember { mutableStateOf(false) }
-    val connected = kvm.linkState.collectAsState().value is LinkState.Connected
+    val connected = kvm.linkState.collectAsState().value.acceptsInput
     Box {
         PanelButton(Ic.COMMAND, tr("Shortcuts"), false) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -315,6 +316,8 @@ private fun MacKeysButton(kvm: Kvm) {
 
 fun linkText(s: LinkState): String = when (s) {
     is LinkState.Connected -> tr("Connected to {0}", s.name)
+    is LinkState.LeRestored -> tr("Test the keyboard and pointer. If either fails, reconnect on the Mac.")
+    LinkState.LeUnavailable -> tr("Bluetooth LE input is offline. Reconnect on the Mac or choose Classic Bluetooth.")
     LinkState.Connecting -> tr("Connecting to the Mac…")
     is LinkState.Lost -> "${tr(s.why)}." +
         if (s.macReconnects) tr(" It will reconnect automatically when awake.") else ""
@@ -345,6 +348,8 @@ private fun Banner(
     if (link is LinkState.Connected) return
     val banner: Pair<Color, Pair<String, () -> Unit>?> = when (link) {
         LinkState.Connecting -> Yellow to null
+        is LinkState.LeRestored -> Yellow to (tr("Input works") to { kvm.confirmLeInput(link) })
+        LinkState.LeUnavailable -> Red to (tr("Try again") to { kvm.restartLink() })
         is LinkState.Pairing -> Yellow to (tr("Cancel") to { kvm.restartLink() })
         is LinkState.Lost -> Yellow to if (link.macReconnects) null else (tr("Reconnect") to { kvm.reconnect() })
         LinkState.BluetoothOff -> Red to (tr("Turn on Bluetooth") to onBluetoothOn)
@@ -362,7 +367,8 @@ private fun Banner(
         Spacer(Modifier.width(8.dp))
         // Keep pairing instructions beside the image so the tablet can serve as the Mac display during setup.
         val text = if (link is LinkState.Pairing) pairingText(link, transport) else linkText(link)
-        Text(text, Modifier.weight(1f), fontSize = 13.sp, color = Color.White, maxLines = if (link is LinkState.Pairing) 4 else 2)
+        val detail = link is LinkState.Pairing || link is LinkState.LeRestored || link == LinkState.LeUnavailable
+        Text(text, Modifier.weight(1f), fontSize = 13.sp, color = Color.White, maxLines = if (detail) 4 else 2)
         if (action != null) TextButton(onClick = action.second) { Text(action.first) }
     }
 }
@@ -381,7 +387,7 @@ private fun Center(v: VideoState, link: LinkState, kvm: Kvm, onUsbPermission: ()
         is VideoState.Opening -> Triple(tr("Opening “{0}”…", v.name), "", null)
         is VideoState.NoSignal -> Triple(tr("No signal"), tr("No frames from “{0}”. Check Mac power and HDMI output.", v.name), null)
         is VideoState.MacScreenOff -> Triple(
-            tr("Mac display asleep"), "", if (link is LinkState.Connected) (tr("Wake Mac") to { kvm.input.tap(0xE1) }) else null,
+            tr("Mac display asleep"), "", if (link.acceptsInput) (tr("Wake Mac") to { kvm.input.tap(0xE1) }) else null,
         )
         is VideoState.Failed -> Triple(tr("Cannot open “{0}”", v.name), tr(v.why), tr("Try again") to { kvm.capture.scan() })
     }
@@ -627,7 +633,7 @@ private fun TypeDialog(kvm: Kvm, onClose: () -> Unit) {
     var text by remember { mutableStateOf(clip.take(20_000)) }
     var enter by remember { mutableStateOf(false) }
     var slow by remember { mutableStateOf(false) }
-    val connected = kvm.linkState.collectAsState().value is LinkState.Connected
+    val connected = kvm.linkState.collectAsState().value.acceptsInput
     SheetDialog(tr("Type on Mac"), onClose) {
         Text(tr("Send text as keystrokes. bluekvm switches Mac input sources using ⌃ Space."), fontSize = 13.sp, color = Color.Gray)
         OutlinedTextField(text, { text = it.take(20_000) }, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp))

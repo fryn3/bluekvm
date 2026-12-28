@@ -32,6 +32,8 @@ internal fun diagnosticReport(
 internal fun LinkState.diagnosticStatus(): String = when (this) {
     LinkState.Connecting -> "connecting"
     is LinkState.Connected -> "connected"
+    is LinkState.LeRestored -> "LE input awaiting confirmation"
+    LinkState.LeUnavailable -> "LE input unavailable"
     is LinkState.Lost -> if (macReconnects) "waiting for reconnect" else "disconnected"
     LinkState.BluetoothOff -> "off"
     LinkState.NoAdapter -> "no adapter"

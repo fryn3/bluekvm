@@ -12,6 +12,10 @@ sealed interface LinkState {
     data object Connecting : LinkState
     /** Connected since this elapsed realtime timestamp in milliseconds. */
     data class Connected(val name: String, val since: Long) : LinkState
+    /** A bonded Mac may keep its HID subscriptions without writing them again. Allow a manual check. */
+    class LeRestored : LinkState
+    /** Discovery or delivery failed. Retry with a fresh GATT server. */
+    data object LeUnavailable : LinkState
     /** Classic requires a reconnect request. A BLE host may reconnect on its own. */
     data class Lost(val why: String, val macReconnects: Boolean) : LinkState
     /** Bluetooth disabled. */
@@ -31,6 +35,7 @@ sealed interface LinkState {
 }
 
 val LinkState.connected get() = this is LinkState.Connected
+val LinkState.acceptsInput get() = connected || this is LinkState.LeRestored
 
 /** Selected Bluetooth transport. */
 enum class Transport(val title: String) {
