@@ -17,6 +17,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import androidx.compose.ui.input.pointer.PointerButtons
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -26,6 +27,8 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isTertiaryPressed
 import io.github.bluekvm.Kvm
 import io.github.bluekvm.hid.BUTTON_LEFT
+import io.github.bluekvm.hid.BUTTON_MIDDLE
+import io.github.bluekvm.hid.BUTTON_RIGHT
 import io.github.bluekvm.input.Action
 import io.github.bluekvm.input.Gestures
 import io.github.bluekvm.input.Viewport
@@ -106,7 +109,7 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
         applyMatrix()
     }
 
-    // Touch handling
+    // Pointer handling
 
     /** A timer or pointer event can arrive before Compose observes a reconnect. */
     internal fun syncInputSession() {
@@ -134,13 +137,14 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
      */
     fun onPointers(e: PointerEvent) {
         val first = e.changes.firstOrNull() ?: return
-        if (first.type == PointerType.Mouse) mouse(e, first) else touches(e, first.uptimeMillis)
+        if (hasWindowFocus()) {
+            syncInputSession()
+            if (first.type == PointerType.Mouse) mouse(e, first) else touches(e, first.uptimeMillis)
+        }
         e.changes.forEach { it.consume() }
     }
 
     private fun touches(e: PointerEvent, t: Long) {
-        if (!hasWindowFocus()) return
-        syncInputSession()
         val out = mutableListOf<Action>()
         if (e.motionEvent == null) {
             out += gestures.cancel() // A gesture claimed by the window can arrive without a native MotionEvent.
@@ -186,8 +190,6 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
     }
 
     /** Map an attached mouse to the corresponding Mac image position. */
-    private var mouseButtons = 0
-
     private fun mouse(e: PointerEvent, c: PointerInputChange) {
         when (e.type) {
             PointerEventType.Exit -> return
@@ -198,13 +200,7 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
         }
         val (x, y) = viewport.toMac(c.position.x, c.position.y)
         kvm.input.apply(Action.Move(x, y))
-        val b = (if (e.buttons.isPrimaryPressed) BUTTON_LEFT else 0) or
-            (if (e.buttons.isSecondaryPressed) 2 else 0) or
-            (if (e.buttons.isTertiaryPressed) 4 else 0)
-        if (b != mouseButtons) {
-            mouseButtons = b
-            kvm.input.apply(Action.Buttons(b))
-        }
+        mouseButtonAction(e.type, e.buttons)?.let(kvm.input::apply)
     }
 
     // On-screen keyboard
@@ -277,4 +273,13 @@ class VideoSurface(context: Context, private val kvm: Kvm) : FrameLayout(context
         const val BACKSPACE = 0x2A
         const val FORWARD_DELETE = 0x4C
     }
+}
+
+/** Moves can report buttons held across focus loss or a reconnect. InputController tracks actual presses. */
+internal fun mouseButtonAction(type: PointerEventType, buttons: PointerButtons): Action.Buttons? {
+    if (type != PointerEventType.Press && type != PointerEventType.Release) return null
+    val mask = (if (buttons.isPrimaryPressed) BUTTON_LEFT else 0) or
+        (if (buttons.isSecondaryPressed) BUTTON_RIGHT else 0) or
+        (if (buttons.isTertiaryPressed) BUTTON_MIDDLE else 0)
+    return Action.Buttons(mask)
 }
