@@ -10,13 +10,14 @@ From an up-to-date checkout of `main`, choose the next version. For example, to 
 python .github/scripts/version.py --set 0.5.1
 git diff
 git add Cargo.toml Cargo.lock README.md android/README.md docs/setup.md
+git add android/app/src/main/assets/NOTICES.txt bluekvm/packaging/NOTICES.txt
 git commit -m "Prepare bluekvm 0.5.1"
 git push origin main
 git tag v0.5.1
 git push origin refs/tags/v0.5.1
 ```
 
-The helper updates the workspace version, the bluekvm lockfile entry and the download links. Android reads the same version from `Cargo.toml`. If using a pull request, tag the resulting commit on `main` after it merges.
+The helper updates the workspace version, the bluekvm lockfile entry, the download links and the bundled notices. Android reads the same version from `Cargo.toml`. Review the changes listed in `.github/release-notes.md.in` before tagging. If using a pull request, tag the resulting commit on `main` after it merges.
 
 Push the tag once. GitHub builds and tests all three platforms, signs the APK, verifies the certificate and checks each upload against its SHA-256 digest. Only then does it publish the draft as the latest release. Each release includes the following files.
 

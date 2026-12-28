@@ -19,7 +19,7 @@ video and a supported Bluetooth peripheral role for input.
 
 ## Install
 
-Download the [signed APK](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm-0.5.0-android.apk)
+Download the [signed APK](https://github.com/fryn3/bluekvm/releases/download/v0.5.1/bluekvm-0.5.1-android.apk)
 on your tablet or phone, open it in Downloads and select **Install**.
 Android may ask you to allow this installation source. You can turn the
 permission off again after installing. To update, install a newer signed

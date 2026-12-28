@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAGES = ("README.md", "android/README.md", "docs/setup.md")
+NOTICES = ("android/app/src/main/assets/NOTICES.txt", "bluekvm/packaging/NOTICES.txt")
 
 
 def parts(version: str) -> tuple[int, int, int]:
@@ -28,6 +29,9 @@ def current(root: Path) -> str:
     for page in PAGES:
         if version not in (root / page).read_text(encoding="utf-8"):
             raise ValueError(f"Update download links in {page} for {version}")
+    for notice in NOTICES:
+        if not (root / notice).read_text(encoding="utf-8").startswith(f"bluekvm {version} "):
+            raise ValueError(f"Update the bluekvm version in {notice}")
     return version
 
 
@@ -36,7 +40,7 @@ def bump(root: Path, version: str) -> None:
     if parts(version) <= parts(old):
         raise ValueError(f"Choose a newer version than {old}")
     changes = {}
-    for name in ("Cargo.toml", "Cargo.lock", *PAGES):
+    for name in ("Cargo.toml", "Cargo.lock", *PAGES, *NOTICES):
         path = root / name
         data = path.read_bytes()
         if name.startswith("Cargo."):
@@ -46,6 +50,10 @@ def bump(root: Path, version: str) -> None:
             if not sep or not block.lstrip().startswith(needle):
                 raise ValueError(f"Unexpected version field in {name}")
             data = before + sep + block.replace(needle, f'version = "{version}"'.encode(), 1)
+        elif name in NOTICES:
+            # Dependency versions in the license list can also match the old app version.
+            data = data.replace(f"bluekvm {old} ".encode(), f"bluekvm {version} ".encode(), 1)
+            data = data.replace(f"/bluekvm/releases/tag/v{old}".encode(), f"/bluekvm/releases/tag/v{version}".encode())
         else:
             data = data.replace(old.encode(), version.encode())
         changes[path] = data

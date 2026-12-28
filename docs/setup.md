@@ -74,7 +74,7 @@ On Ubuntu 24.04 x86-64, open the downloaded package in App Center or run
 the following command from your downloads directory.
 
 ```bash
-sudo apt install ./bluekvm_0.5.0_amd64.deb
+sudo apt install ./bluekvm_0.5.1_amd64.deb
 ```
 
 Then open **bluekvm** from the application launcher.

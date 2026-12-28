@@ -3,7 +3,7 @@
 **Control a Mac mini from a Windows or Linux laptop, or an Android tablet.**
 Use the screen, speakers and controls you already have. Nothing to install on the Mac. No network required.
 
-**[Download bluekvm 0.5.0](https://github.com/fryn3/bluekvm/releases/tag/v0.5.0)** · [Windows installer](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm-0.5.0-windows-x64-setup.exe) · [Linux .deb](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm_0.5.0_amd64.deb) · [Android APK](https://github.com/fryn3/bluekvm/releases/download/v0.5.0/bluekvm-0.5.0-android.apk)
+**[Download bluekvm 0.5.1](https://github.com/fryn3/bluekvm/releases/tag/v0.5.1)** · [Windows installer](https://github.com/fryn3/bluekvm/releases/download/v0.5.1/bluekvm-0.5.1-windows-x64-setup.exe) · [Linux .deb](https://github.com/fryn3/bluekvm/releases/download/v0.5.1/bluekvm_0.5.1_amd64.deb) · [Android APK](https://github.com/fryn3/bluekvm/releases/download/v0.5.1/bluekvm-0.5.1-android.apk)
 
 [![Open macOS Displays and type in TextEdit from Windows. Then move windows, zoom and follow the Mac pointer on Android.](docs/media/mac-mini.webp)](docs/media/bluekvm.mp4)
 

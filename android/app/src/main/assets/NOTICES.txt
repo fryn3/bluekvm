@@ -1,9 +1,9 @@
-bluekvm 0.5.0 for Android
+bluekvm 0.5.1 for Android
 This app uses libusb 1.0.30 under LGPL 2.1 or later. Its unmodified source,
 the native dependencies and bluekvm source are available from the release.
 You may modify and relink the application, including reverse engineering to
 debug modifications to libusb. See the build instructions in android/README.md.
-https://github.com/fryn3/bluekvm/releases/tag/v0.5.0
+https://github.com/fryn3/bluekvm/releases/tag/v0.5.1
 
 Includes software based in part on the work of the Independent JPEG Group.
 

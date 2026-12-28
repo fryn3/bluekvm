@@ -1,4 +1,4 @@
-bluekvm 0.5.0 desktop notices
+bluekvm 0.5.1 desktop notices
 Windows and Linux distributions share this list. Some components are platform specific.
 
 Includes software based in part on the work of the Independent JPEG Group.

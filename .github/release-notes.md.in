@@ -2,6 +2,12 @@ Use a Windows or Linux laptop or an Android tablet as the screen, keyboard and m
 
 [Watch the 45-second demo](https://github.com/fryn3/bluekvm/blob/v@VERSION@/docs/media/bluekvm.mp4) · [Check hardware compatibility](https://github.com/fryn3/bluekvm/blob/v@VERSION@/docs/setup.md#hardware-checks)
 
+## Changes in 0.5.1
+
+- Android checks for a real Bluetooth LE connection before enabling input. It also avoids duplicate keystrokes when a Mac reconnects. When switching from Classic, you may need to [pair again on both devices](https://github.com/fryn3/bluekvm/blob/v@VERSION@/android/README.md#connect).
+- Android cancels pending gestures and keystrokes when the app loses focus or the connection changes.
+- Diagnostic reports on Android, Windows and Linux exclude typed text and device identifiers. Desktop pairing logs omit pairing codes and PINs.
+
 ## Install bluekvm @VERSION@
 
 | Device | Download | First steps |
