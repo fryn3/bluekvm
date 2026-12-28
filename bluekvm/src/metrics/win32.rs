@@ -19,7 +19,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::w;
 
-use super::group;
+use super::{GpuSample, group};
 
 /// Store the window thread ID separately from the process ID.
 static MAIN_THREAD: OnceLock<u32> = OnceLock::new();
@@ -111,25 +111,25 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn line(&mut self) -> String {
+    pub(super) fn sample(&mut self) -> GpuSample {
         if self.failed {
-            return FAILED.into();
+            return GpuSample::unavailable(FAILED);
         }
         let usage = match self.collect() {
             Ok(usage) => usage,
             Err(e) => {
                 log::info!("metrics: GPU counters unavailable: {e}");
                 self.failed = true;
-                return FAILED.into();
+                return GpuSample::unavailable(FAILED);
             }
         };
-        let Some(usage) = usage else { return "GPU: …".into() };
+        let Some(usage) = usage else { return GpuSample::unavailable("GPU: …") };
         let Some((luid, percent)) = usage.iter().max_by(|a, b| a.1.total_cmp(b.1)) else {
-            return "GPU: no device opened by this process".into();
+            return GpuSample::unavailable("GPU: no device opened by this process");
         };
         let names = self.names.get_or_insert_with(adapter_names);
         let name = names.get(&luid.to_lowercase()).map(|n| format!(" {n}")).unwrap_or_default();
-        format!("GPU{name}: {percent:.0}%")
+        GpuSample::measured(&format!("GPU{name}"), *percent)
     }
 
     /// Report the busiest engine group per adapter after establishing a baseline.

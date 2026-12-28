@@ -80,25 +80,6 @@ pub fn is_verbose() -> bool {
     log::max_level() >= Level::Debug
 }
 
-/// Read only the tail of the log for a diagnostic report.
-pub fn tail(lines: usize) -> String {
-    use std::io::{Read, Seek, SeekFrom};
-    const END: u64 = 256 * 1024;
-    let Ok(mut file) = File::open(crate::config::log_path()) else { return String::new() };
-    let start = file.metadata().map_or(0, |m| m.len().saturating_sub(END));
-    let mut bytes = Vec::new();
-    if file.seek(SeekFrom::Start(start)).is_err() || file.read_to_end(&mut bytes).is_err() {
-        return String::new();
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    // Discard the incomplete first line when reading from the middle of the file.
-    let text = if start > 0 { text.split_once('\n').map_or("", |(_, rest)| rest) } else { &text };
-    let all: Vec<&str> = text.lines().collect();
-    let mut tail = all[all.len().saturating_sub(lines)..].join("\n");
-    tail.push('\n');
-    tail
-}
-
 fn open_file() -> Option<File> {
     let path = crate::config::log_path();
     std::fs::create_dir_all(path.parent()?).ok()?;

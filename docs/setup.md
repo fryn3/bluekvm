@@ -158,11 +158,13 @@ audio latency. Plan for a wired keyboard in Recovery or at FileVault unlock.
 - **Video without input** — Check the Bluetooth status in the header. The
   video path can work without pairing. A Windows computer pairing alone
   does not provide the HID service.
-- **Reporting a problem** — Describe your OS, capture device, signal mode,
-  Bluetooth transport and the steps that triggered the problem. Review copied
-  reports before sharing. Logs can include device names, identifiers and
-  local paths. Desktop diagnostics (`-v`) also save Mac frames every two
-  seconds. Turn diagnostics off after testing and check for saved files.
+- **Reporting a problem** — On Windows and Linux, use **Settings → Developer →
+  Copy report** for a summary of status, performance and selected settings.
+  Review it and add the steps that triggered the problem. The report excludes
+  device names and addresses, local paths, pairing codes, typed text, logs and
+  screenshots. [Local diagnostics](guide.md#collect-local-diagnostics) (`-v`)
+  can save private details and Mac screen images. Turn them off after testing
+  and review saved files separately.
 
 | Local data | Windows | Linux |
 | --- | --- | --- |

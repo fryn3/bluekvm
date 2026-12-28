@@ -152,7 +152,24 @@ bluekvm --help
 | Playback is slow | Compare the card and window rates under **Developer → Performance overlay**. Try a lower resolution or a smaller window. |
 | Clipboard text produces the wrong characters | Verify ABC, Russian or Russian – PC on both devices, then check the physical keyboard type. |
 
-**Detailed log and Mac screenshots** records a frame every two seconds.
-Use a clean document for diagnostics and turn the setting off when finished.
-Review reports, screenshots, local paths and device identifiers before sharing
-anything. See [storage locations and device selection](setup.md#troubleshooting).
+### Share a diagnostic report
+
+Choose **Settings → Developer → Copy report** while the problem is visible.
+Paste the report into a text editor and review it before sharing. It lists
+the bluekvm version, operating system, current mode and selected settings.
+It also shows the status of Bluetooth, video and audio. For frame rates,
+timing and CPU and GPU usage, turn on **Performance overlay** and wait
+for readings.
+
+The report excludes logs, screenshots, device names and addresses, file paths,
+pairing codes, typed text and system error messages. You can copy it with
+**Detailed log and Mac screenshots** turned off.
+
+### Collect local diagnostics
+
+**Detailed log and Mac screenshots** (`-v`) adds detail to the local log and
+saves a frame every two seconds during live video. It keeps the latest 150
+frames. Use a clean document and turn the setting off after testing. Saved
+files remain on disk. Logs can contain device identifiers, local paths and
+pairing details. Check each file before sharing it.
+See [storage locations and device selection](setup.md#troubleshooting).

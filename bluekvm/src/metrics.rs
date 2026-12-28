@@ -1,4 +1,4 @@
-//! Video, CPU and GPU measurements for the overlay and diagnostic log.
+//! Video, CPU and GPU measurements for the overlay, diagnostic log and clipboard report.
 //!
 //! Measure decode time across the video workers, preparation for GPU submission and presentation separately.
 //!
@@ -66,11 +66,43 @@ struct Snapshot {
     counters: Counters,
     cpu: f64,
     threads: HashMap<&'static str, f64>,
-    gpu: String,
+    gpu: GpuSample,
+}
+
+/// Adapter and driver names belong only in the local overlay and log.
+struct GpuSample {
+    line: String,
+    percent: Option<f64>,
+}
+
+impl GpuSample {
+    fn measured(label: &str, percent: f64) -> Self {
+        Self { line: format!("{label}: {percent:.0}%"), percent: Some(percent) }
+    }
+
+    fn unavailable(line: impl Into<String>) -> Self {
+        Self { line: line.into(), percent: None }
+    }
+}
+
+/// Only numeric measurements cross into the clipboard report.
+#[derive(Clone, Copy)]
+pub(crate) struct Performance {
+    fps: [f64; 3],
+    seconds: [Option<f64>; 4],
+    cores: f64,
+    cpus: usize,
+    groups: [f64; ORDER.len()],
+    gpu_percent: Option<f64>,
+}
+
+struct Output {
+    lines: Vec<String>,
+    performance: Performance,
 }
 
 pub struct Metrics {
-    pub lines: Arc<Mutex<Vec<String>>>,
+    latest: Arc<Mutex<Option<Output>>>,
     stopping: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -82,9 +114,9 @@ impl Metrics {
         wanted: impl Fn() -> bool + Send + 'static,
         on_update: impl Fn() + Send + 'static,
     ) -> Metrics {
-        let lines = Arc::new(Mutex::new(Vec::new()));
+        let latest = Arc::new(Mutex::new(None));
         let stopping = Arc::new(AtomicBool::new(false));
-        let (out, stop) = (lines.clone(), stopping.clone());
+        let (out, stop) = (latest.clone(), stopping.clone());
         os::remember_main_thread();
         let thread = std::thread::Builder::new()
             .name("metrics".into())
@@ -98,30 +130,34 @@ impl Metrics {
                             counters: counters(),
                             cpu: process_cpu(),
                             threads: os::thread_times(),
-                            gpu: gpu.line(),
+                            gpu: gpu.sample(),
                         });
                         if history.len() > WINDOW + 1 {
                             history.pop_front();
                         }
                         if history.len() > 1 {
-                            let lines = describe(&history[0], &history[history.len() - 1]);
-                            *out.lock().unwrap() = lines;
+                            let output = describe(&history[0], &history[history.len() - 1]);
+                            *out.lock().unwrap() = Some(output);
                             on_update();
                         }
                     } else if !history.is_empty() {
                         history.clear(); // Restart sampling after a pause to avoid stale averages.
-                        out.lock().unwrap().clear();
+                        *out.lock().unwrap() = None;
                     }
                     // Wake the worker on shutdown to avoid waiting another second.
                     std::thread::park_timeout(Duration::from_secs(1));
                 }
             })
             .expect("failed to start metrics thread");
-        Metrics { lines, stopping, thread: Some(thread) }
+        Metrics { latest, stopping, thread: Some(thread) }
     }
 
     pub fn lines(&self) -> Vec<String> {
-        self.lines.lock().unwrap().clone()
+        self.latest.lock().unwrap().as_ref().map(|o| o.lines.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn performance(&self) -> Option<Performance> {
+        self.latest.lock().unwrap().as_ref().map(|o| o.performance)
     }
 }
 
@@ -135,7 +171,7 @@ impl Drop for Metrics {
     }
 }
 
-fn describe(a: &Snapshot, b: &Snapshot) -> Vec<String> {
+fn describe(a: &Snapshot, b: &Snapshot) -> Output {
     let wall = b.wall - a.wall;
     let rate = |i: usize| (b.counters.frames[i] - a.counters.frames[i]) as f64 / wall;
     let mean = |i: usize| {
@@ -143,44 +179,61 @@ fn describe(a: &Snapshot, b: &Snapshot) -> Vec<String> {
         let (n1, t1) = b.counters.steps[i];
         (n1 > n0).then(|| (t1 - t0) / (n1 - n0) as f64)
     };
-    let cores = (b.cpu - a.cpu) / wall;
-    let groups: HashMap<&str, f64> =
-        b.threads.iter().map(|(g, t)| (*g, (t - a.threads.get(g).unwrap_or(&0.0)).max(0.0) / wall)).collect();
-    let mut shares: Vec<(&str, f64)> = ORDER
-        .iter()
-        .map(|g| (*g, *groups.get(g).unwrap_or(&0.0)))
-        .filter(|(g, v)| ALWAYS.contains(g) || *v >= 0.005)
-        .collect();
-    let rest = cores - groups.values().sum::<f64>();
-    if rest >= 0.005 {
-        shares.push((OTHER, rest));
+    let performance = Performance {
+        fps: std::array::from_fn(rate),
+        seconds: std::array::from_fn(mean),
+        cores: (b.cpu - a.cpu) / wall,
+        cpus: std::thread::available_parallelism().map_or(1, |n| n.get()),
+        groups: ORDER.map(|g| b.threads.get(g).map_or(0.0, |t| (t - a.threads.get(g).unwrap_or(&0.0)).max(0.0) / wall)),
+        gpu_percent: b.gpu.percent,
+    };
+    let mut lines = performance.lines();
+    lines.push(b.gpu.line.clone());
+    Output { lines, performance }
+}
+
+impl Performance {
+    fn lines(&self) -> Vec<String> {
+        let [capture, new, displayed] = self.fps;
+        let [decode, prepare, draw, age] = self.seconds;
+        let mut lines = vec![
+            format!(
+                "fps: {}",
+                join(&[format!("capture {capture:.0}"), format!("new {new:.0}"), format!("displayed {displayed:.0}")])
+            ),
+            format!(
+                "Per frame: {}",
+                join(&[
+                    format!("decode {}", ms(decode)),
+                    format!("prepare {}", ms(prepare)),
+                    format!("draw {}", ms(draw))
+                ])
+            ),
+        ];
+        if age.is_some() {
+            lines.push(format!("Capture to display: {}", ms(age)));
+        }
+        lines.push(format!("CPU: {} of {} cores", decimal(self.cores, 2), self.cpus));
+        let rest = self.cores - self.groups.iter().sum::<f64>();
+        let shares: Vec<_> = ORDER
+            .into_iter()
+            .zip(self.groups)
+            .chain([(OTHER, rest)])
+            .filter(|(g, v)| ALWAYS.contains(g) || *v >= 0.005)
+            .map(|(g, v)| format!("{g} {}", decimal(v, 2)))
+            .collect();
+        lines.push(join(&shares));
+        lines
     }
-    let mut lines = vec![
-        format!(
-            "fps: {}",
-            join(&[
-                format!("capture {:.0}", rate(0)),
-                format!("new {:.0}", rate(1)),
-                format!("displayed {:.0}", rate(2)),
-            ])
-        ),
-        format!(
-            "Per frame: {}",
-            join(&[
-                format!("decode {}", ms(mean(0))),
-                format!("prepare {}", ms(mean(1))),
-                format!("draw {}", ms(mean(2))),
-            ])
-        ),
-    ];
-    if let Some(age) = mean(3) {
-        lines.push(format!("Capture to display: {}", ms(Some(age))));
+
+    pub(crate) fn report_lines(&self) -> Vec<String> {
+        let mut lines = self.lines();
+        lines.push(match self.gpu_percent {
+            Some(percent) => format!("GPU: {percent:.0}%"),
+            None => "GPU: unavailable".into(),
+        });
+        lines
     }
-    let cpus = std::thread::available_parallelism().map_or(1, |n| n.get());
-    lines.push(format!("CPU: {} of {cpus} cores", decimal(cores, 2)));
-    lines.push(join(&shares.iter().map(|(g, v)| format!("{g} {}", decimal(*v, 2))).collect::<Vec<_>>()));
-    lines.push(b.gpu.clone());
-    lines
 }
 
 /// Wrap only between groups separated by middle dots.
@@ -213,5 +266,64 @@ fn group(main: bool, name: &str) -> Option<&'static str> {
         Some("Bluetooth")
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_keeps_measurements_but_excludes_local_gpu_and_thread_names() {
+        use crate::audio::AudioState;
+        use crate::capture::VideoState;
+        use crate::link::LinkState;
+        use crate::settings::Options;
+        use crate::ui::{report, status::Facts};
+
+        let a = Snapshot {
+            wall: 1.0,
+            counters: Counters::default(),
+            cpu: 0.0,
+            threads: HashMap::new(),
+            gpu: GpuSample::unavailable("GPU: …"),
+        };
+        let mut b = Snapshot {
+            wall: 3.0,
+            counters: Counters { frames: [120, 90, 60], steps: [(90, 0.09), (60, 0.12), (60, 0.18), (60, 1.2)] },
+            cpu: 0.5,
+            threads: HashMap::from([("video", 0.2), ("private worker", 0.1)]),
+            gpu: GpuSample::measured("GPU private adapter\nprivate driver", 41.8),
+        };
+        let output = describe(&a, &b);
+        assert!(output.lines.last().unwrap().contains("private adapter\nprivate driver: 42%"));
+        let facts = Facts {
+            link: &LinkState::Connecting,
+            video: &VideoState::Starting,
+            audio: AudioState::Off,
+            paused: false,
+            control: false,
+            release_name: "private key",
+        };
+        let mut opts = Options { metrics: false, verbose: true, ..Options::default() };
+        let report = report::text(&facts, &opts, Some(output.performance));
+        assert!(report.contains("fps: capture 60 · new 45 · displayed 30"));
+        assert!(report.contains("decode 1.0 ms · prepare 2.0 ms · draw 3.0 ms"));
+        assert!(report.contains("Capture to display: 20.0 ms"));
+        assert!(report.contains("CPU: 0.25") && report.contains("video 0.10"));
+        assert!(report.contains("GPU: 42%"));
+        assert!(!report.contains("private"));
+
+        // The worker may still have a sample just after monitoring was switched off.
+        opts.verbose = false;
+        let disabled = report::text(&facts, &opts, Some(output.performance));
+        assert!(disabled.contains("disabled") && !disabled.contains("GPU:"));
+
+        opts.metrics = true;
+        b.gpu = GpuSample::unavailable("private error");
+        let output = describe(&a, &b);
+        assert_eq!(output.lines.last().unwrap(), "private error");
+        let report = report::text(&facts, &opts, Some(output.performance));
+        assert!(report.contains("GPU: unavailable") && !report.contains("private"));
     }
 }

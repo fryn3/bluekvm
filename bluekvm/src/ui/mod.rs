@@ -11,6 +11,7 @@ pub mod menu;
 pub mod metrics;
 pub mod mini;
 pub mod overlay;
+pub(crate) mod report;
 pub mod settings;
 pub mod setup;
 pub mod shortcuts;

@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::group;
+use super::{GpuSample, group};
 
 const NVIDIA_UNKNOWN: &str = "NVIDIA GPU: driver does not report per-process usage";
 
@@ -109,7 +109,7 @@ pub struct Gpu {
 }
 
 impl Gpu {
-    pub fn line(&mut self) -> String {
+    pub(super) fn sample(&mut self) -> GpuSample {
         let now = monotonic();
         let mut clients = Clients::new();
         let mut drivers = HashMap::new();
@@ -138,8 +138,8 @@ impl Gpu {
         let device = worked.iter().max_by_key(|(_, w)| **w).map(|(d, w)| (d.to_string(), *w));
         let device = match device {
             Some((d, w)) if w > 0 || !nvidia => d,
-            _ if nvidia => return NVIDIA_UNKNOWN.into(),
-            _ => return "GPU: no device opened by this process".into(),
+            _ if nvidia => return GpuSample::unavailable(NVIDIA_UNKNOWN),
+            _ => return GpuSample::unavailable("GPU: no device opened by this process"),
         };
         let vendor = std::fs::read_to_string(format!("/sys/bus/pci/devices/{device}/vendor"))
             .ok()
@@ -153,10 +153,10 @@ impl Gpu {
             .unwrap_or("DRM");
         let name = format!("GPU {vendor} ({})", drivers.get(&device).cloned().unwrap_or_default());
         match before {
-            None => format!("{name}: …"),
+            None => GpuSample::unavailable(format!("{name}: …")),
             Some((then, old)) => {
                 let usage = drm_usage(&old, &clients, now - then).get(&device).copied().unwrap_or(0.0);
-                format!("{name}: {:.0}%", usage * 100.0)
+                GpuSample::measured(&name, usage * 100.0)
             }
         }
     }

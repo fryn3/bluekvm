@@ -395,7 +395,7 @@ fn read(
 }
 
 /// Retain approximately five minutes of diagnostic screenshots.
-const SNAPSHOTS_KEPT: usize = 150;
+pub(crate) const SNAPSHOTS_KEPT: usize = 150;
 
 /// Write a timestamped JPEG and prune older diagnostic images.
 fn save_snapshot(folder: PathBuf, jpeg: Vec<u8>) {

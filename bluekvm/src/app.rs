@@ -75,9 +75,8 @@ const CHORD_STEPS: [Duration; 4] =
     [Duration::ZERO, Duration::from_millis(100), Duration::from_millis(200), Duration::from_millis(260)];
 /// Throttle text progress updates so redraws do not delay the next report.
 const PROGRESS_STEP: Duration = Duration::from_millis(100);
-/// Duration of the copy confirmation and number of recent log lines to include.
+/// Duration of the copy confirmation.
 const COPIED: Duration = Duration::from_secs(2);
-const REPORT_LOG_LINES: usize = 200;
 /// Inset for automatic mini window placement and duration of the first-use hint.
 const MINI_MARGIN: f32 = 24.0;
 const MINI_HINT: Duration = Duration::from_secs(8);
@@ -1927,14 +1926,10 @@ impl App {
         }
     }
 
-    /// Copy version, connection, video, metrics, settings and recent log entries.
+    /// Copy a diagnostic summary without reading local files or copying UI text.
     fn copy_report(&mut self) {
-        let status = status::lines(&self.facts());
-        let metrics = self.metrics.as_ref().map(Metrics::lines).unwrap_or_default();
-        let config = format!("{:?}", self.opts);
-        let log = crate::logger::tail(REPORT_LOG_LINES);
-        let report = ui::settings::Report { status: &status, metrics: &metrics, config: &config, log: &log };
-        let text = ui::settings::report(&report);
+        let performance = self.metrics.as_ref().and_then(Metrics::performance);
+        let text = ui::report::text(&self.facts(), &self.opts, performance);
         match self.gui.clipboard.as_ref().map(|c| c.set_clipboard_text(&text)) {
             Some(Ok(())) => {
                 log::info!("copied report ({} lines)", text.lines().count());

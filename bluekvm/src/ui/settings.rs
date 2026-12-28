@@ -1296,8 +1296,8 @@ fn developer(ui: &mut Ui, page: &mut Page, o: &Options, state: &State) {
         ui.add_space(4.0);
     }
     let note = message(
-        "Save a Mac frame every {0} s and keep the last five minutes. Keystrokes are excluded from the log. Equivalent to -v.",
-        &[&settings::SNAPSHOT_SECONDS],
+        "Save a Mac frame every {0} s and keep the latest {1} frames. Logs and screenshots may contain private data. Same as -v.",
+        &[&settings::SNAPSHOT_SECONDS, &crate::capture::SNAPSHOTS_KEPT],
     );
     if let Some(on) = page.switch(ui, "verbose", tr("Detailed log and Mac screenshots"), &note, o.verbose) {
         page.commands.push(Command::Set { key: "verbose", choice: on as usize });
@@ -1309,7 +1309,9 @@ fn developer(ui: &mut Ui, page: &mut Page, o: &Options, state: &State) {
             icon: icons::CLIPBOARD_COPY,
             label: tr("Copy report"),
             widest: &[tr("Copied")],
-            tip: tr("Check device names and addresses in the report before sharing"),
+            tip: tr(
+                "Copy the version, status, metrics and selected settings without logs, screenshots, device names or addresses.",
+            ),
         }
     };
     let folder = Ghost { icon: icons::FOLDER_OPEN, label: tr("Open folder"), widest: &[], tip: "" };
@@ -1320,43 +1322,6 @@ fn developer(ui: &mut Ui, page: &mut Page, o: &Options, state: &State) {
         Some(_) => page.commands.push(Command::CopyReport),
         None => {}
     }
-}
-
-// Diagnostic report.
-
-/// Clipboard report data, excluding the version.
-pub struct Report<'a> {
-    /// Device and input mode status.
-    pub status: &'a [(String, Option<Color32>)],
-    /// Optional performance lines.
-    pub metrics: &'a [String],
-    /// Current options without pairing fields.
-    pub config: &'a str,
-    /// Latest log entries.
-    pub log: &'a str,
-}
-
-/// Format a plain-text report with version, status, metrics, options and recent logs.
-pub fn report(r: &Report) -> String {
-    let ((h, m, _, _), date) = crate::logger::local_time();
-    let os = if cfg!(windows) { "Windows" } else { "Linux" };
-    let mut text = format!("bluekvm {}, {os} — report {date} {h:02}:{m:02}\n\n", env!("CARGO_PKG_VERSION"));
-    for (line, _) in r.status {
-        text.push_str(line);
-        text.push('\n');
-    }
-    text.push_str("\nMetrics:\n");
-    if r.metrics.is_empty() {
-        text.push_str("  disabled — enable the performance overlay or detailed log\n");
-    }
-    for line in r.metrics {
-        text.push_str(&format!("  {}\n", line.replace(crate::metrics::NBSP, " ")));
-    }
-    text.push_str(&format!("\nSettings: {}\n\nRecent log entries:\n{}", r.config, r.log));
-    if !text.ends_with('\n') {
-        text.push('\n');
-    }
-    text
 }
 
 #[cfg(test)]
@@ -1614,15 +1579,6 @@ mod tests {
             });
         }
         crate::i18n::select("en");
-    }
-
-    #[test]
-    fn report_text() {
-        let status = [("Mac: connected since 10:00".to_string(), None)];
-        let text = report(&Report { status: &status, metrics: &[], config: "{}", log: "log entry" });
-        assert!(text.starts_with(&format!("bluekvm {}", env!("CARGO_PKG_VERSION"))));
-        assert!(text.contains("Mac: connected since 10:00\n") && text.contains("disabled"));
-        assert!(text.ends_with("Recent log entries:\nlog entry\n"));
     }
 
     #[test]

@@ -224,7 +224,7 @@ pub fn header(f: &Facts) -> Line {
     }
 }
 
-/// Tooltip and report rows with optional indicator colors.
+/// Local tooltip rows with optional indicator colors. They can contain device names and pairing codes.
 pub fn lines(f: &Facts) -> Vec<(String, Option<Color32>)> {
     let running = matches!(f.video, VideoState::Running(_));
     let video = if running && f.paused { tr("paused while out of focus").into() } else { f.video.to_string() };
