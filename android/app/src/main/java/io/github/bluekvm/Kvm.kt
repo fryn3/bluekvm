@@ -20,6 +20,8 @@ import io.github.bluekvm.link.LeLink
 import io.github.bluekvm.link.Link
 import io.github.bluekvm.link.LinkState
 import io.github.bluekvm.link.Transport
+import io.github.bluekvm.link.acceptsInput
+import io.github.bluekvm.link.inputSession
 import io.github.bluekvm.typer.ABC
 import io.github.bluekvm.typer.layout
 import io.github.bluekvm.video.Capture
@@ -44,6 +46,19 @@ class App : Application() {
 
 val Context.kvm: Kvm get() = (applicationContext as App).kvm
 
+/** Bind the queue to one connection and one test hook. A dry run also works without Bluetooth. */
+internal fun InputController.bind(link: Link?, state: LinkState, hook: ((Report) -> Boolean)?) {
+    if (link != null && state.acceptsInput) {
+        val session = state.inputSession
+        setOutput(
+            { r -> if (hook?.invoke(r) != false) link.send(r, session) },
+            { link.state.value.inputSession === session },
+        )
+    } else {
+        setOutput(if (hook == null) null else { r -> hook(r) })
+    }
+}
+
 class Kvm(private val context: Context) {
     val settings = Settings(context)
     val capture = Capture(context)
@@ -65,16 +80,23 @@ class Kvm(private val context: Context) {
 
     /** Test builds may inspect and optionally suppress outgoing reports. */
     @Volatile var reportHook: ((Report) -> Boolean)? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            input.bind(link, _linkState.value, value)
+        }
 
     val input = InputController(
-        sendReport = { r -> if (reportHook?.invoke(r) != false) link?.send(r) },
+        sendReport = null,
         layouts = {
             val o = settings.options.value
             val first = layout(o.macLayouts.first) ?: ABC
             val second = o.macLayouts.second?.let { layout(it) }
             if (o.macLayoutNow == 1 && second != null) second to first else first to second
         },
-        onLayoutSwitched = { settings.update { it.copy(macLayoutNow = 1 - it.macLayoutNow) } },
+        onLayoutSwitched = {
+            settings.update { if (it.macLayouts.second != null) it.copy(macLayoutNow = 1 - it.macLayoutNow) else it }
+        },
         keyboardType = { settings.options.value.keyboardType },
     )
 
@@ -167,12 +189,17 @@ class Kvm(private val context: Context) {
         Log.i("Mac connection: ${t.title}${if (auto) " (automatic)" else ""}")
         watching = scope.launch {
             l.state.collect { s ->
+                if (link !== l || l.state.value !== s) return@collect
                 if (auto && t == Transport.Classic && s is LinkState.Unsupported) {
                     // Use BLE when the manufacturer disables the Classic HID device profile.
                     Log.i("Classic HID unavailable. Switching to Bluetooth LE.")
                     closeLink()
                     openLink(Transport.Le, auto = true)
                     return@collect
+                }
+                val previous = _linkState.value
+                if ((previous.acceptsInput || s.acceptsInput) && previous.inputSession !== s.inputSession) {
+                    input.bind(l, s, reportHook)
                 }
                 _linkState.value = s
             }
@@ -182,16 +209,16 @@ class Kvm(private val context: Context) {
     private fun closeLink() {
         watching?.cancel()
         watching = null
-        link?.let {
-            input.releaseAll()
-            it.close()
-        }
+        input.bind(null, LinkState.Connecting, reportHook)
+        _linkState.value = LinkState.Connecting
+        val previous = link
         link = null
+        previous?.close()
     }
 
     /** Wait for Nearby devices permission. */
     fun noPermission() {
-        if (link?.transport == Transport.Le) closeLink()
+        closeLink()
         _linkState.value = LinkState.NoPermission
     }
 
@@ -206,10 +233,10 @@ class Kvm(private val context: Context) {
     /** Switch the Mac input source with Control + Space and update the floating keyboard. */
     fun switchMacLayout() {
         input.chord(MacKey.InputSource)
-        settings.update { if (it.macLayouts.second != null) it.copy(macLayoutNow = 1 - it.macLayoutNow) else it }
     }
 
     fun pair() {
+        input.releaseAll()
         link?.startPairing()
     }
 
@@ -248,6 +275,7 @@ class Kvm(private val context: Context) {
     /** Release resources on explicit quit from the notification or application. */
     fun stop() {
         sound.stop()
+        reportHook = null
         if (!started) return
         started = false
         stayAwake?.cancel()

@@ -10,6 +10,7 @@ import io.github.bluekvm.hid.MOUSE_ID
 import io.github.bluekvm.hid.Report
 import io.github.bluekvm.hid.idleReport
 import io.github.bluekvm.hid.mouseReport
+import io.github.bluekvm.input.RELEASE_ALL
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -78,6 +79,39 @@ class LeHidTest {
             hid.sent("mac", true)
             assertTrue(state.connected)
         }
+    }
+
+    @Test fun focusLossInvalidatesPostedInputButKeepsTheLastButtonRelease() = with(Radio()) {
+        start()
+        val old = hid.inputToken!!
+        val down = mouseReport(1, 123, 456)
+        val up = mouseReport(0, 123, 456)
+        val enter = KeyboardState(keys = mutableListOf(0x28)).report()
+        hid.send(old, down)
+        hid.send(old, enter)
+        hid.send(old, up)
+        hid.send(old, RELEASE_ALL)
+        hid.send(hid.inputToken!!, RELEASE_ALL)
+        hid.send(old, enter)
+        assertEquals(2, sent.size)
+        hid.sent("mac", true) // Finish the in-flight drag.
+        hid.sent("mac", true)
+        hid.sent("mac", true)
+        assertEquals(listOf(idleReport(KEYBOARD_ID), down, RELEASE_ALL, up), sent.map { it.second })
+        assertTrue(state.connected)
+    }
+
+    @Test fun confirmationKeepsTheRestoredInputSession() = with(Radio(saved = 3)) {
+        hid.published()
+        hid.connected("mac")
+        hid.phyRead("mac", true)
+        advance(4000)
+        hid.sent("mac", true)
+        val restored = state as LinkState.LeRestored
+        val token = hid.inputToken
+        hid.confirmInput(restored)
+        assertSame(restored, state.inputSession)
+        assertSame(token, hid.inputToken)
     }
 
     @Test fun rejectPreparedPartialAndIndicationWrites() {

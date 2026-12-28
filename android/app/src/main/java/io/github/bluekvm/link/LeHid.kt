@@ -8,6 +8,7 @@ import io.github.bluekvm.hid.MOUSE_ID
 import io.github.bluekvm.hid.Report
 import io.github.bluekvm.hid.dropStaleMotion
 import io.github.bluekvm.hid.idleReport
+import io.github.bluekvm.input.RELEASE_ALL
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** The GATT server only offers notifications. Never treat a malformed write as an unsubscribe. */
@@ -58,6 +59,7 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
     private class Output(val peer: Peer) {
         // Check the send path and release any stuck keys. An absolute idle mouse would move the pointer.
         val queue = mutableListOf(idleReport(KEYBOARD_ID)!!)
+        var buttonChange: Report? = null
         var retries = 0
         var ready = false
     }
@@ -324,7 +326,10 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
 
     private fun markConnected(peer: Peer) {
         port.cancel(peer.discovery)
-        if (!state.value.connected) state.value = LinkState.Connected(port.name(peer.address), port.now())
+        if (!state.value.connected) {
+            val restored = state.value as? LinkState.LeRestored
+            state.value = LinkState.Connected(port.name(peer.address), port.now(), restored)
+        }
     }
 
     fun confirmInput(restored: LinkState.LeRestored) {
@@ -341,6 +346,21 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
     fun send(token: Any, report: Report) {
         val out = output ?: return
         if (token !== inputToken || !out.ready || !subscribed(out.peer.address, report.id)) return
+        if (report === RELEASE_ALL) {
+            // A focus change cancels scheduled retries and reports posted from the typing thread.
+            // Wait for the in-flight write before sending the neutral keyboard and any pending button-up.
+            stopOutput()
+            val reset = Output(out.peer)
+            reset.ready = true
+            reset.buttonChange = out.buttonChange
+            reset.buttonChange?.takeIf { it.bytes[1].toInt() == 0 }?.let { reset.queue.add(it) }
+            output = reset
+            inputToken = Any()
+            return pump()
+        }
+        if (report.id == MOUSE_ID && report.bytes[1] != (out.buttonChange?.bytes?.get(1) ?: 0.toByte())) {
+            out.buttonChange = report
+        }
         out.queue.add(report)
         if (out.queue.size > 2) dropStaleMotion(out.queue)
         if (out.queue.size > 256) return failed(out)
@@ -383,7 +403,8 @@ internal class LeHid(private var mac: String?, private var saved: Int, private v
         pending = null
         if (out !== output) return pump()
         if (!success) return retry(out)
-        out.queue.removeAt(0)
+        val delivered = out.queue.removeAt(0)
+        if (delivered === out.buttonChange && delivered.bytes[1].toInt() == 0) out.buttonChange = null
         out.retries = 0
         if (!out.ready) {
             if (!live(out.peer) || !port.encrypted(address)) {

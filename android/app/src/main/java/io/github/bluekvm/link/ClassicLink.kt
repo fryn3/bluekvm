@@ -235,7 +235,7 @@ class ClassicLink(
         return h.sendReport(d, report.id, report.data)
     }
 
-    override fun send(report: Report) = sender.send(report)
+    override fun send(report: Report, session: LinkState) = sender.send(report, session)
 
     override fun reconnect() {
         val s = state.value

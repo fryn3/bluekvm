@@ -430,8 +430,9 @@ class LeLink(
         return sent
     }
 
-    override fun send(report: Report) {
+    override fun send(report: Report, session: LinkState) {
         val token = hid.inputToken ?: return
+        if (state.value.inputSession !== session) return
         if (Looper.myLooper() == main.looper) guarded { hid.send(token, report) }
         else post { hid.send(token, report) }
     }

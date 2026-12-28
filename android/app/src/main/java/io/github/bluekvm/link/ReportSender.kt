@@ -4,14 +4,18 @@ import io.github.bluekvm.DiagnosticLog
 import io.github.bluekvm.Failure
 import io.github.bluekvm.Log
 import io.github.bluekvm.diagnosticStatus
+import io.github.bluekvm.hid.MOUSE_ID
 import io.github.bluekvm.hid.Report
 import io.github.bluekvm.hid.dropStaleMotion
+import io.github.bluekvm.input.RELEASE_ALL
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.util.concurrent.locks.ReentrantLock
-import kotlin.concurrent.withLock
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.Semaphore
 
-/** Drain reports on a dedicated thread and coalesce redundant absolute movement when the link falls behind. */
+private val Report.mouseButtons get() = bytes[1].toInt()
+
+/** Drain Classic reports on a dedicated thread and coalesce redundant absolute movement. */
 class ReportSender internal constructor(
     name: String,
     private val log: DiagnosticLog,
@@ -20,53 +24,71 @@ class ReportSender internal constructor(
     constructor(name: String, deliver: (Report) -> Boolean) : this(name, Log, deliver)
 
     private val _state = MutableStateFlow<LinkState>(LinkState.Connecting)
-    val state: StateFlow<LinkState> = _state
-    private val lock = ReentrantLock()
-    private val ready = lock.newCondition()
+    val state: StateFlow<LinkState> = _state.asStateFlow()
+    private val ready = Semaphore(0)
     private val queue = mutableListOf<Report>()
+    /** A focus reset may overtake a button-up already queued by the UI. */
+    private var buttonChange: Report? = null
     @Volatile private var closed = false
+    @Volatile private var generation = 0L
     private val thread = Thread({ run() }, name).apply { isDaemon = true; start() }
 
-    fun set(s: LinkState) {
-        if (_state.value != s) {
-            if (_state.value::class != s::class) log.i("connection: ${s.diagnosticStatus()}")
-            _state.value = s
-        }
-        if (!s.connected) lock.withLock { queue.clear() }
+    fun set(s: LinkState) = synchronized(state) {
+        val previous = _state.value
+        if (closed || previous == s) return@synchronized
+        if (previous.connected) discard()
+        if (previous::class != s::class) log.i("connection: ${s.diagnosticStatus()}")
+        _state.value = s
     }
 
-    fun send(report: Report) {
-        if (!_state.value.connected) return
-        lock.withLock {
+    /** Invalidate the batch already taken by the worker as well as reports still in the queue. */
+    private fun discard(keepButtons: Boolean = false) {
+        generation++
+        queue.clear()
+        if (!keepButtons) buttonChange = null
+    }
+
+    fun send(report: Report, session: LinkState = state.value) = synchronized(state) {
+        if (closed || !session.connected || _state.value !== session) return@synchronized
+        if (queue.isEmpty()) ready.release()
+        if (report === RELEASE_ALL) {
+            discard(keepButtons = true)
             queue.add(report)
-            ready.signal()
+            buttonChange?.takeIf { it.mouseButtons == 0 }?.let { queue.add(it) }
+        } else {
+            if (report.id == MOUSE_ID && report.mouseButtons != (buttonChange?.mouseButtons ?: 0)) buttonChange = report
+            queue.add(report)
         }
     }
 
     private fun run() {
         while (!closed) {
-            val batch: List<Report> = lock.withLock {
-                while (queue.isEmpty() && !closed) ready.await()
+            ready.acquire()
+            val (session, batch) = synchronized(state) {
+                if (closed) return
+                ready.drainPermits()
                 val list = queue.toMutableList()
                 queue.clear()
-                if (list.size > 2) dropStaleMotion(list)
-                list
+                generation to list
             }
-            for (r in batch) {
-                if (closed) return
+            if (batch.size > 2) dropStaleMotion(batch)
+            reports@ for (r in batch) {
                 try {
-                    var ok = deliver(r)
-                    // Retry a busy channel to protect key releases.
-                    for (retry in 1..3) {
-                        if (ok) break
-                        Thread.sleep(4)
-                        ok = deliver(r)
+                    // A Bluetooth call may block. Recheck before every attempt, including retries.
+                    for (attempt in 0..3) {
+                        if (attempt > 0) Thread.sleep(4)
+                        if (generation != session) break@reports
+                        if (deliver(r)) {
+                            if (r.id == MOUSE_ID && r.mouseButtons == 0) synchronized(state) {
+                                if (generation == session && buttonChange === r) buttonChange = null
+                            }
+                            continue@reports
+                        }
                     }
-                    if (!ok) log.failure(Failure.HidDelivery)
+                    if (generation == session) log.failure(Failure.HidDelivery)
                 } catch (_: InterruptedException) {
                     return
                 } catch (e: Exception) {
-                    // Avoid an uncaught platform exception with the device address or report in its message.
                     log.failure(Failure.HidDelivery, cause = e)
                 }
             }
@@ -74,8 +96,11 @@ class ReportSender internal constructor(
     }
 
     fun close() {
-        closed = true
-        lock.withLock { ready.signalAll() }
+        synchronized(state) {
+            closed = true
+            discard()
+            ready.release()
+        }
         thread.join(500)
     }
 }

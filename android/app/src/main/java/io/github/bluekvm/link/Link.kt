@@ -11,7 +11,7 @@ sealed interface LinkState {
     /** Connecting. */
     data object Connecting : LinkState
     /** Connected since this elapsed realtime timestamp in milliseconds. */
-    data class Connected(val name: String, val since: Long) : LinkState
+    data class Connected(val name: String, val since: Long, val restoredFrom: LeRestored? = null) : LinkState
     /** A bonded Mac may keep its HID subscriptions without writing them again. Allow a manual check. */
     class LeRestored : LinkState
     /** Discovery or delivery failed. Retry with a fresh GATT server. */
@@ -37,6 +37,9 @@ sealed interface LinkState {
 val LinkState.connected get() = this is LinkState.Connected
 val LinkState.acceptsInput get() = connected || this is LinkState.LeRestored
 
+/** Confirming a restored connection keeps the same input session, including any held keys. */
+internal val LinkState.inputSession: LinkState get() = (this as? LinkState.Connected)?.restoredFrom ?: this
+
 /** Selected Bluetooth transport. */
 enum class Transport(val title: String) {
     Classic("Classic Bluetooth"),
@@ -47,8 +50,8 @@ interface Link {
     val transport: Transport
     val state: StateFlow<LinkState>
 
-    /** Drop reports while disconnected. */
-    fun send(report: Report)
+    /** Reject a report if its original input session has already ended. */
+    fun send(report: Report, session: LinkState)
 
     /** Connect or wake the saved Classic host. */
     fun reconnect()
