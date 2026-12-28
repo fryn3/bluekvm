@@ -1,3 +1,4 @@
+import com.android.build.api.variant.HostTestBuilder
 import java.security.MessageDigest
 
 plugins {
@@ -63,7 +64,17 @@ android {
         }
     }
 
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// Listing Compose Preview tasks requires unit test resources for both debug and release.
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) {
+        it.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
 }
 
 dependencies {
