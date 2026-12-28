@@ -254,6 +254,29 @@ fn flash_strength(t: f32) -> f32 {
     0.8 * left * left
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum CopyKind {
+    PairCommand,
+    Report,
+}
+
+/// Only the latest copy attempt can confirm a button.
+#[derive(Default)]
+struct CopyConfirmation {
+    last: Option<(CopyKind, Instant)>,
+}
+
+impl CopyConfirmation {
+    fn record<E>(&mut self, kind: CopyKind, result: &Option<Result<(), E>>, now: Instant) {
+        self.last = matches!(result, Some(Ok(()))).then_some((kind, now));
+    }
+
+    fn current(&self, now: Instant) -> Option<CopyKind> {
+        let (kind, at) = self.last?;
+        (now.duration_since(at) < COPIED).then_some(kind)
+    }
+}
+
 /// Typing plan, reports already sent and next deadline.
 struct Typist {
     plan: Plan,
@@ -502,8 +525,7 @@ pub struct App {
     locked_at: Option<Instant>,
     /// Do not slide the header over a banner button.
     banner_buttons: Vec<egui::Rect>,
-    /// Last successful copy of a diagnostic report.
-    copied_at: Option<Instant>,
+    copy_confirmation: CopyConfirmation,
     /// Clipboard text, input source, speed and active typing progress.
     type_form: typetext::Form,
     typist: Option<Typist>,
@@ -744,7 +766,7 @@ impl App {
             sleep_delay: None,
             locked_at: None,
             banner_buttons: Vec::new(),
-            copied_at: None,
+            copy_confirmation: CopyConfirmation::default(),
             type_form: typetext::Form::default(),
             typist: None,
             control: false,
@@ -1153,6 +1175,7 @@ impl App {
             Some(p) => (true, p.shared.lock().unwrap().since, p.with_code),
             None => (self.link.repairing(), self.repair_since, false),
         };
+        let copied = self.copy_confirmation.current(Instant::now());
         let wizard = setup::State {
             step: match self.dialog {
                 Some(Dialog::Setup(step)) => step,
@@ -1182,7 +1205,7 @@ impl App {
             tried: self.tried_key,
             release_name: self.release_name,
             folder: &folder,
-            copied: self.copied_at.is_some_and(|at| at.elapsed() < COPIED),
+            copied: copied == Some(CopyKind::PairCommand),
         };
         let settings = ui::settings::State {
             mac: &mac,
@@ -1191,7 +1214,7 @@ impl App {
             audio: self.audio.state(),
             metrics: &self.metric_lines,
             folder: &folder,
-            copied: self.copied_at.is_some_and(|at| at.elapsed() < COPIED),
+            copied: copied == Some(CopyKind::Report),
         };
         let layouts = settings::mac_layouts(self.opts.mac_layouts);
         let type_text = typetext::State {
@@ -1442,11 +1465,15 @@ impl App {
             }
             Command::OpenLogFolder => self.open_log_folder(),
             Command::CopyReport => self.copy_report(),
-            Command::Copy(text) => match self.gui.clipboard.as_ref().map(|c| c.set_clipboard_text(text)) {
-                Some(Ok(())) => self.copied_at = Some(Instant::now()),
-                Some(Err(e)) => log::warn!("clipboard copy failed: {e}"),
-                None => log::warn!("cannot copy without a clipboard"),
-            },
+            Command::Copy(text) => {
+                let result = self.gui.clipboard.as_ref().map(|c| c.set_clipboard_text(text));
+                self.copy_confirmation.record(CopyKind::PairCommand, &result, Instant::now());
+                match result {
+                    Some(Ok(())) => {}
+                    Some(Err(e)) => log::warn!("clipboard copy failed: {e}"),
+                    None => log::warn!("cannot copy without a clipboard"),
+                }
+            }
             Command::Quit => self.running = false,
         }
         self.ui_dirty = true;
@@ -1930,11 +1957,10 @@ impl App {
     fn copy_report(&mut self) {
         let performance = self.metrics.as_ref().and_then(Metrics::performance);
         let text = ui::report::text(&self.facts(), &self.opts, performance);
-        match self.gui.clipboard.as_ref().map(|c| c.set_clipboard_text(&text)) {
-            Some(Ok(())) => {
-                log::info!("copied report ({} lines)", text.lines().count());
-                self.copied_at = Some(Instant::now());
-            }
+        let result = self.gui.clipboard.as_ref().map(|c| c.set_clipboard_text(&text));
+        self.copy_confirmation.record(CopyKind::Report, &result, Instant::now());
+        match result {
+            Some(Ok(())) => log::info!("copied report ({} lines)", text.lines().count()),
             Some(Err(e)) => log::warn!("could not copy report: {e}"),
             None => log::warn!("cannot copy report without a clipboard"),
         }
@@ -2738,6 +2764,35 @@ fn shortcut(keycode: Option<Keycode>, repeat: bool, to_gui: bool, popup: bool, f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const COPY_OK: Option<Result<(), ()>> = Some(Ok(()));
+
+    #[test]
+    fn copy_confirmation_tracks_only_the_latest_kind() {
+        let mut confirmation = CopyConfirmation::default();
+        let mut now = Instant::now();
+        assert_eq!(confirmation.current(now), None);
+        for kind in [CopyKind::Report, CopyKind::PairCommand, CopyKind::Report] {
+            confirmation.record(kind, &COPY_OK, now);
+            now += Duration::from_secs(1);
+            assert_eq!(confirmation.current(now), Some(kind));
+        }
+        assert_eq!(confirmation.current(now + Duration::from_secs(1)), None);
+    }
+
+    #[test]
+    fn copy_confirmation_clears_on_failed_retry() {
+        let mut confirmation = CopyConfirmation::default();
+        let now = Instant::now();
+        for kind in [CopyKind::Report, CopyKind::PairCommand] {
+            for failure in [Some(Err(())), None] {
+                confirmation.record(kind, &COPY_OK, now);
+                assert_eq!(confirmation.current(now), Some(kind));
+                confirmation.record(kind, &failure, now);
+                assert_eq!(confirmation.current(now), None);
+            }
+        }
+    }
 
     #[test]
     fn shortcuts() {
