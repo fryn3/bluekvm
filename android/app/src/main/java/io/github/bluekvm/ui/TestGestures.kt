@@ -10,6 +10,8 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
+import io.github.bluekvm.BuildConfig
+import io.github.bluekvm.DiagnosticLog
 import io.github.bluekvm.Kvm
 import io.github.bluekvm.Log
 import io.github.bluekvm.hid.COMMAND
@@ -30,7 +32,7 @@ class TestGestures(private val view: VideoSurface, private val kvm: Kvm) {
 
     fun run(script: String) {
         at = SystemClock.uptimeMillis() + 300
-        Log.i("gesture test: $script")
+        Log.i("gesture test: started")
         for (step in script.split(';').map { it.trim() }.filter { it.isNotEmpty() }) {
             val name = step.substringBefore(':')
             val a = step.substringAfter(':', "").split(',').filter { it.isNotEmpty() }
@@ -95,14 +97,24 @@ class TestGestures(private val view: VideoSurface, private val kvm: Kvm) {
                     touch(pts, pts.map { it.first + dx * view.viewport.width to it.second + dy * view.viewport.height }, ms.toLong())
                     at += 400
                 }
-                "mode" -> later { kvm.settings.update { it.copy(mode = Mode.valueOf(a[0])) } }
+                "mode" -> {
+                    val mode = Mode.entries.firstOrNull { it.name == a.firstOrNull() }
+                    if (mode == null) Log.w("gesture test: unknown mode")
+                    else later { kvm.settings.update { it.copy(mode = mode) } }
+                }
                 "float" -> later { kvm.settings.update { it.copy(floatingKeyboard = a[0] == "1") } }
                 "reverse" -> later { kvm.settings.update { it.copy(reverseScroll = a[0] == "1") } }
-                "sticky" -> later { kvm.input.tapSticky(MODIFIERS.getValue(a[0]), SystemClock.uptimeMillis()) }
+                "sticky" -> {
+                    val modifier = MODIFIERS[a.firstOrNull()]
+                    if (modifier == null) Log.w("gesture test: unknown modifier")
+                    else later { kvm.input.tapSticky(modifier, SystemClock.uptimeMillis()) }
+                }
                 "press" -> {
-                    val parts = a[0].split('+')
-                    val mods = parts.dropLast(1).map { MODIFIERS.getValue(it) }
-                    later { kvm.input.chord(mods, usage(parts.last())) }
+                    val parts = a.firstOrNull().orEmpty().split('+')
+                    val mods = parts.dropLast(1).mapNotNull { MODIFIERS[it] }
+                    val key = usage(parts.last())
+                    if (mods.size != parts.size - 1 || key == null) Log.w("gesture test: unknown shortcut")
+                    else later { kvm.input.chord(mods, key) }
                 }
                 "cursor" -> later {
                     view.gestures.setCursor(n[0].toDouble(), n[1].toDouble())
@@ -114,13 +126,13 @@ class TestGestures(private val view: VideoSurface, private val kvm: Kvm) {
                 "dry" -> later {
                     if (a[0] == "1") {
                         if (dryLayout == null) dryLayout = kvm.settings.options.value.macLayoutNow
-                        kvm.reportHook = { r -> Log.d("report: ${describe(r)}"); false }
+                        kvm.reportHook = { r -> Log.traceTestReport(r); false }
                     } else {
                         afterTyping()
                     }
                 }
-                "log" -> later { kvm.reportHook = if (a[0] == "1") ({ r -> Log.d("report: ${describe(r)}"); true }) else null }
-                else -> Log.w("gesture test: unknown step “$step”")
+                "log" -> later { kvm.reportHook = if (a[0] == "1") ({ r -> Log.traceTestReport(r); true }) else null }
+                else -> Log.w("gesture test: unknown step")
             }
         }
         // Always clear dry mode so subsequent keep-awake input reaches the Mac.
@@ -148,22 +160,12 @@ class TestGestures(private val view: VideoSurface, private val kvm: Kvm) {
         at += 200
     }
 
-    private fun usage(name: String): Int = when {
+    private fun usage(name: String): Int? = when {
         name.length == 1 && name[0] in 'a'..'z' -> 0x04 + (name[0] - 'a')
         else -> mapOf(
             "return" to 0x28, "esc" to 0x29, "tab" to 0x2B, "space" to 0x2C, "right" to 0x4F, "left" to 0x50,
             "down" to 0x51, "up" to 0x52, "f13" to 0x68,
-        ).getValue(name)
-    }
-
-    private fun describe(r: Report): String {
-        val b = r.bytes.map { it.toInt() and 0xFF }
-        return when (r.id) {
-            MOUSE_ID -> "mouse buttons ${b[1]} x ${(b[2] or (b[3] shl 8)) * 100 / 32767}% y ${(b[4] or (b[5] shl 8)) * 100 / 32767}% " +
-                "wheel ${r.bytes[6]} pan ${r.bytes[7]}"
-            KEYBOARD_ID -> "keyboard modifiers %02x keys %s".format(b[1], b.drop(3).filter { it != 0 }.joinToString(",") { "%02x".format(it) })
-            else -> r.hex()
-        }
+        )[name]
     }
 
     /** Convert image fractions to screen coordinates. */
@@ -210,4 +212,17 @@ class TestGestures(private val view: VideoSurface, private val kvm: Kvm) {
     private companion object {
         val MODIFIERS = mapOf("cmd" to COMMAND, "ctrl" to CONTROL, "opt" to OPTION, "shift" to SHIFT)
     }
+}
+
+/** Only the explicit dry:1 and log:1 test steps may trace input, and only in dedicated builds. */
+internal fun DiagnosticLog.traceTestReport(r: Report) {
+    if (!BuildConfig.DEBUG || !BuildConfig.TEST_INPUT) return
+    val b = r.bytes.map { it.toInt() and 0xFF }
+    val description = when (r.id) {
+        MOUSE_ID -> "mouse buttons ${b[1]} x ${(b[2] or (b[3] shl 8)) * 100 / 32767}% y ${(b[4] or (b[5] shl 8)) * 100 / 32767}% " +
+            "wheel ${r.bytes[6]} pan ${r.bytes[7]}"
+        KEYBOARD_ID -> "keyboard modifiers %02x keys %s".format(b[1], b.drop(3).filter { it != 0 }.joinToString(",") { "%02x".format(it) })
+        else -> r.hex()
+    }
+    d("report: $description")
 }

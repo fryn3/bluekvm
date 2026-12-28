@@ -12,7 +12,11 @@ import kotlin.random.Random
 
 class LatencyTest(private val kvm: Kvm) {
     fun run(kind: String, count: Int) {
-        thread(name = "latency", isDaemon = true) { measure(kind, count) }
+        val action = when (kind) {
+            "key", "click" -> kind
+            else -> "move"
+        }
+        thread(name = "latency", isDaemon = true) { measure(action, count) }
     }
 
     private fun measure(kind: String, count: Int) {

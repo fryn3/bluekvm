@@ -126,7 +126,8 @@ class Report(val bytes: ByteArray) {
     fun hex(): String = bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
     override fun equals(other: Any?) = other is Report && other.bytes.contentEquals(bytes)
     override fun hashCode() = bytes.contentHashCode()
-    override fun toString() = hex()
+    // A default Object.toString would also expose a hash derived from the keystrokes.
+    override fun toString() = "HID report"
 }
 
 /** Each keyboard report describes all held keys. */

@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import io.github.bluekvm.Failure
 import io.github.bluekvm.Log
 import io.github.bluekvm.hid.REPORT_DESCRIPTOR
 import io.github.bluekvm.hid.Report
@@ -64,7 +65,10 @@ class ClassicLink(
         override fun onServiceDisconnected(profile: Int) {
             hid = null
             registered = false
-            if (!closed) sender.set(LinkState.Error("Bluetooth HID service stopped"))
+            if (!closed) {
+                Log.failure(Failure.HidService)
+                sender.set(LinkState.Error("Bluetooth HID service stopped"))
+            }
         }
     }
 
@@ -84,7 +88,7 @@ class ClassicLink(
 
     private val callback = object : BluetoothHidDevice.Callback() {
         override fun onAppStatusChanged(pluggedDevice: BluetoothDevice?, registered: Boolean) {
-            Log.i("HID: app ${if (registered) "registered" else "unregistered"}, device: ${pluggedDevice?.address}")
+            Log.i("HID: app ${if (registered) "registered" else "unregistered"}")
             this@ClassicLink.registered = registered
             if (!registered) return
             main.removeCallbacks(retryRegister)
@@ -100,10 +104,10 @@ class ClassicLink(
         }
 
         override fun onConnectionStateChanged(device: BluetoothDevice, state: Int) {
-            val name = runCatching { device.name }.getOrNull() ?: device.address
-            Log.i("HID: ${device.address} ($name) — ${stateName(state)}")
+            Log.i("HID: ${stateName(state)}")
             when (state) {
                 BluetoothProfile.STATE_CONNECTED -> {
+                    val name = runCatching { device.name }.getOrNull() ?: device.address
                     if (macAddress == null || pairingUntil > SystemClock.elapsedRealtime()) {
                         // During pairing remember the connecting host.
                         macAddress = device.address
@@ -111,7 +115,7 @@ class ClassicLink(
                         onPaired(device.address, name)
                     }
                     if (device.address != macAddress) {
-                        Log.w("HID: unexpected Mac (${device.address}). Disconnecting.")
+                        Log.w("HID: unexpected Mac. Disconnecting.")
                         hid?.disconnect(device)
                         return
                     }
@@ -138,7 +142,7 @@ class ClassicLink(
             when (type) {
                 BluetoothHidDevice.REPORT_TYPE_FEATURE -> {
                     val data = featureReport(id.toInt(), keyboardType)
-                    Log.i("HID: Mac read keyboard type ($keyboardType)")
+                    Log.i("HID: Mac read keyboard type")
                     if (data != null) h.replyReport(device, type, id, data.copyOfRange(1, data.size))
                     else h.reportError(device, BluetoothHidDevice.ERROR_RSP_INVALID_RPT_ID)
                 }
@@ -183,7 +187,7 @@ class ClassicLink(
         )
         if (h.registerApp(sdp, null, qos, callbacks, callback)) return
         registerTries++
-        Log.w("HID: registerApp failed, attempt $registerTries of $REGISTER_TRIES. Waiting for stack response")
+        Log.failure(Failure.HidRegistration)
         main.postDelayed(retryRegister, REGISTER_WAIT_MS)
     }
 
@@ -211,9 +215,14 @@ class ClassicLink(
             connectWhenRegistered = true
             return
         }
+        // getRemoteDevice includes the supplied address in its exception for malformed preferences.
+        if (!BluetoothAdapter.checkBluetoothAddress(address)) {
+            Log.w("HID: invalid saved pairing")
+            return sender.set(LinkState.NotPaired)
+        }
         val device = adapter.getRemoteDevice(address)
         if (device.bondState != BluetoothDevice.BOND_BONDED) {
-            Log.w("HID: Mac $address is no longer paired")
+            Log.w("HID: Mac is no longer paired")
             return sender.set(LinkState.NotPaired)
         }
         sender.set(LinkState.Connecting)
@@ -243,11 +252,11 @@ class ClassicLink(
                 @Suppress("DEPRECATION") intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
             }) ?: return
             val bond = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)
-            Log.i("pairing with ${device.address}: ${if (bond == BluetoothDevice.BOND_BONDED) "paired" else if (bond == BluetoothDevice.BOND_BONDING) "pairing" else "unpaired"}")
+            Log.i("HID: ${if (bond == BluetoothDevice.BOND_BONDED) "paired" else if (bond == BluetoothDevice.BOND_BONDING) "pairing" else "unpaired"}")
             if (bond != BluetoothDevice.BOND_BONDED || pairingUntil <= SystemClock.elapsedRealtime()) return
             main.postDelayed({
                 if (host == null && pairingUntil > SystemClock.elapsedRealtime()) {
-                    Log.i("HID: starting connection to ${device.address}")
+                    Log.i("HID: starting connection")
                     hid?.connect(device)
                 }
             }, 2500)

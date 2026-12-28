@@ -3,7 +3,6 @@
 // Tap a modifier for one action or double-tap to keep it held.
 package io.github.bluekvm.input
 
-import io.github.bluekvm.Log
 import io.github.bluekvm.hid.ABS_MAX
 import io.github.bluekvm.hid.COMMAND
 import io.github.bluekvm.hid.CONTROL
@@ -230,7 +229,6 @@ class InputController(
         jobs.execute {
             val (current, other) = layouts()
             val p = plan(text, current, other, keyboardType(), restore = false)
-            if (p.skipped.isNotEmpty()) Log.i("typing: skipped ${p.skipped.size} characters unavailable in Mac layouts")
             for (step in p.steps) {
                 send(step.report)
                 Thread.sleep(Speed.Normal.waitMs(step.pause).coerceAtLeast(if (step.pause == Pause.Key) 10L else 0L))

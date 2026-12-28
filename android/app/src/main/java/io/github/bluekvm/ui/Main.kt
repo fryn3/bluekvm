@@ -74,10 +74,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import io.github.bluekvm.Kvm
-import io.github.bluekvm.Log
 import io.github.bluekvm.Options
 import io.github.bluekvm.R
 import io.github.bluekvm.audio.SoundState
+import io.github.bluekvm.diagnosticReport
 import io.github.bluekvm.hid.COMMAND
 import io.github.bluekvm.hid.CONTROL
 import io.github.bluekvm.hid.MacKey
@@ -589,7 +589,7 @@ private fun SettingsDialog(
         Text(tr("bluekvm for Android · Control your Mac from a phone or tablet with HDMI capture and Bluetooth input."), fontSize = 13.sp)
         TextButton(onClick = {
             val cm = ctx.getSystemService(ClipboardManager::class.java)
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("bluekvm", "${linkText(link)}\n$v\n$sound\n$o\n\n${Log.recent()}"))
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("bluekvm", diagnosticReport(o, transport, link, v, sound)))
             Toast.makeText(ctx, tr("Report copied to clipboard"), Toast.LENGTH_SHORT).show()
         }) { Text(tr("Copy report")) }
     }

@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         }.toTypedArray()
 
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
-        Log.i("permissions: " + granted.entries.joinToString { "${it.key.substringAfterLast('.')}=${it.value}" })
+        Log.i("permissions: ${granted.values.count { it }} of ${granted.size} granted")
         startKvm()
     }
 
@@ -114,8 +114,9 @@ class MainActivity : ComponentActivity() {
         if (!BuildConfig.TEST_INPUT || !BuildConfig.DEBUG) return
         if (intent?.getBooleanExtra("forget_mac", false) == true) kvm.forgetMacHere()
         intent?.getStringExtra("transport")?.let { t ->
-            Log.i("test: transport $t")
-            kvm.setTransport(io.github.bluekvm.link.Transport.entries.firstOrNull { it.name.equals(t, ignoreCase = true) })
+            val transport = io.github.bluekvm.link.Transport.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }
+            Log.i("test: transport ${transport?.title ?: "automatic"}")
+            kvm.setTransport(transport)
         }
         if (intent?.getBooleanExtra("pair", false) == true) {
             Log.i("test: pair")

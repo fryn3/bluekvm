@@ -35,7 +35,9 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
+import io.github.bluekvm.Failure
 import io.github.bluekvm.Log
+import io.github.bluekvm.diagnosticType
 import io.github.bluekvm.video.Capture
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -266,7 +268,7 @@ class MacSound(private val context: Context) {
                 input == null -> "no input"
                 else -> "input changed"
             }
-            Log.i("audio: closed recording from “${running.input.productName}”: $why")
+            Log.i("audio: closed recording: $why")
             running.close()
             pump = null
         }
@@ -300,13 +302,21 @@ class MacSound(private val context: Context) {
             (0 until f.endpointCount).any { f.getEndpoint(it).direction == UsbConstants.USB_DIR_IN }
     }
 
+    /** Keep the local explanation (which may name an audio device) out of diagnostics. */
+    private class RecordingError(
+        val kind: Failure,
+        val explanation: String,
+        val code: Int? = null,
+        val cause: RuntimeException? = null,
+    )
+
     /** Distinguish an idle screen-off shutdown from an error that needs a retry. */
-    private fun finished(p: Pump, why: String?) {
+    private fun finished(p: Pump, error: RecordingError?) {
         if (pump !== p) return
         pump = null
-        if (why != null) {
-            Log.w("audio: $why — retrying")
-            failure = SystemClock.uptimeMillis() + RETRY_MS to why
+        if (error != null) {
+            Log.failure(error.kind, error.code, error.cause)
+            failure = SystemClock.uptimeMillis() + RETRY_MS to error.explanation
             main.removeCallbacks(retry)
             main.postDelayed(retry, RETRY_MS + 1)
         }
@@ -326,16 +336,16 @@ class MacSound(private val context: Context) {
 
         override fun run() {
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
-            val why = try {
+            val error = try {
                 pump()
             } catch (e: RuntimeException) {
-                e.message ?: e.toString()
+                RecordingError(Failure.AudioRecording, "recording failed (${e.diagnosticType()})", cause = e)
             }
-            main.post { finished(this, why) }
+            main.post { finished(this, error) }
         }
 
         @SuppressLint("MissingPermission") // Permission was checked before starting the worker.
-        private fun pump(): String? {
+        private fun pump(): RecordingError? {
             val record = AudioRecord.Builder()
                 .setAudioSource(MediaRecorder.AudioSource.MIC)
                 .setAudioFormat(
@@ -350,12 +360,16 @@ class MacSound(private val context: Context) {
                 )
                 .build()
             try {
-                if (record.state != AudioRecord.STATE_INITIALIZED) return "could not initialize recording"
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    return RecordingError(Failure.AudioRecording, "could not initialize recording")
+                }
                 record.preferredDevice = input
                 record.startRecording()
-                if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) return "could not start recording"
+                if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    return RecordingError(Failure.AudioRecording, "could not start recording")
+                }
                 recording = record
-                Log.i("audio: ${input.productName} → speakers while Mac audio is active")
+                Log.i("audio: USB recording started")
                 return transfer(record)
             } finally {
                 recording = null
@@ -363,7 +377,7 @@ class MacSound(private val context: Context) {
             }
         }
 
-        private fun transfer(record: AudioRecord): String? {
+        private fun transfer(record: AudioRecord): RecordingError? {
             val chunk = ShortArray(PERIOD * CHANNELS)
             val cut = ZeroCut()
             val pauses = ReadPauses()
@@ -379,7 +393,7 @@ class MacSound(private val context: Context) {
             try {
                 while (!closing) {
                     val n = record.read(chunk, 0, chunk.size, AudioRecord.READ_BLOCKING)
-                    if (n < 0) return "capture card read error $n"
+                    if (n < 0) return RecordingError(Failure.AudioRead, "capture card read error $n", code = n)
                     if (n == 0) continue
                     val now = SystemClock.uptimeMillis()
                     // Discard audio until the USB route is confirmed and as soon as the route changes.
@@ -387,12 +401,16 @@ class MacSound(private val context: Context) {
                     val audible = speakers != null || peakOf(chunk, n) > QUIET
                     if (audible || chunks % ROUTE_CHECK == 0 || !fromCard) {
                         val routed = record.routedDevice
-                        if (routed != null && !isUsb(routed)) return "Android rerouted capture to “${routed.productName}”"
+                        if (routed != null && !isUsb(routed)) {
+                            return RecordingError(Failure.AudioRoute, "Android rerouted capture to “${routed.productName}”")
+                        }
                         fromCard = routed != null
                         if (fromCard) {
                             confirmed = now
                         } else {
-                            if (now - confirmed > ROUTE_WAIT_MS) return "Android did not report an input route"
+                            if (now - confirmed > ROUTE_WAIT_MS) {
+                                return RecordingError(Failure.AudioRoute, "Android did not report an input route")
+                            }
                             continue
                         }
                     }
@@ -407,28 +425,28 @@ class MacSound(private val context: Context) {
                                 reported = ""
                                 Log.d("audio: Mac playing, speakers open")
                             } catch (e: RuntimeException) {
-                                val text = e.message ?: e.toString()
-                                if (text != reported) {
-                                    Log.w("audio: could not open speakers: $text — retrying")
-                                    reported = text
+                                val type = e.diagnosticType()
+                                if (type != reported) {
+                                    Log.failure(Failure.AudioOutput, cause = e)
+                                    reported = type
                                 }
                                 retryAt = now + RETRY_MS
                             }
                         }
                     }
                     if (frames > 0) speakers?.let { s ->
-                        s.play(chunk, frames, peak, pauses)?.let { why ->
-                            Log.w("audio: speakers $why — reopening")
+                        s.play(chunk, frames, peak, pauses)?.let { failure ->
+                            Log.failure(failure)
                             s.close()
                             speakers = null
                         }
                     }
                     if (speakers != null && now - heard > HOLD_MS) {
-                        Log.d("audio: Mac silent, speakers closed: $speakers")
+                        Log.d("audio: Mac silent, speakers closed: ${speakers.stats()}")
                         speakers.close()
                         speakers = null
                     }
-                    if (verbose) stats.add(record, speakers, n / CHANNELS, frames, peak, pauses.longest, now)
+                    if (verbose) stats.add(record, speakers, n / CHANNELS, frames, pauses.longest, now)
                     if (chunks % 200 == 0) {
                         if (power.isInteractive) {
                             awake = now
@@ -484,7 +502,7 @@ class MacSound(private val context: Context) {
         val queued: Int get() = written - track.playbackHeadPosition
 
         /** Queue a capture block or return the reason to reopen playback. */
-        fun play(sound: ShortArray, frames: Int, level: Int, pauses: ReadPauses): String? {
+        fun play(sound: ShortArray, frames: Int, level: Int, pauses: ReadPauses): Failure? {
             val position = track.playbackHeadPosition
             val now = SystemClock.uptimeMillis()
             if (position != head) {
@@ -496,7 +514,8 @@ class MacSound(private val context: Context) {
                 }
             } else if (now - movedAt > STALL_MS) {
                 // A disabled or permanently stalled track needs replacement.
-                return "stalled for ${now - movedAt} ms, ${(written - position) * 1000L / RATE} ms queued"
+                Log.d("audio: stalled for ${now - movedAt} ms, ${(written - position) * 1000L / RATE} ms queued")
+                return Failure.AudioStall
             }
             val q = written - position
             peak = max(peak, q)
@@ -507,9 +526,9 @@ class MacSound(private val context: Context) {
             }
             if (pad > 0) {
                 padded++
-                if (!write(zeros, pad)) return "not accepting samples"
+                if (!write(zeros, pad)) return Failure.AudioWrite
             }
-            return if (write(sound, frames)) null else "not accepting samples"
+            return if (write(sound, frames)) null else Failure.AudioWrite
         }
 
         /** Estimate write-to-speaker latency from Android timestamps when available. */
@@ -533,7 +552,7 @@ class MacSound(private val context: Context) {
             track.release()
         }
 
-        override fun toString(): String = String.format(
+        fun stats(): String = String.format(
             Locale.ROOT,
             "played %.1f s, silence inserted %d times, dropped %d blocks, peak queue %d ms, %d underruns",
             (SystemClock.uptimeMillis() - opened) / 1000f, padded, dropped, peak * 1000 / RATE, track.underrunCount,
@@ -545,17 +564,15 @@ class MacSound(private val context: Context) {
         private var frames = 0L
         private var cut = 0L
         private var total = 0L
-        private var peak = 0
         private var low = Int.MAX_VALUE
         private var high = 0
         private var last = SystemClock.uptimeMillis()
         private val stamp = AudioTimestamp()
 
-        fun add(record: AudioRecord, speakers: Speakers?, read: Int, kept: Int, level: Int, pause: Long, now: Long) {
+        fun add(record: AudioRecord, speakers: Speakers?, read: Int, kept: Int, pause: Long, now: Long) {
             frames += read
             total += read
             cut += read - kept
-            peak = max(peak, level)
             speakers?.queued?.let {
                 low = min(low, it)
                 high = max(high, it)
@@ -573,10 +590,9 @@ class MacSound(private val context: Context) {
                     low * 1000 / RATE, high * 1000 / RATE, it.outputMs() ?: Float.NaN, it.underruns,
                 )
             }.orEmpty()
-            Log.d(String.format(Locale.ROOT, "audio: capture %d fps, trimmed %d, peak %d, maximum pause %d ms, recording %.0f ms%s", rate, cut, peak, pause, age, output))
+            Log.d(String.format(Locale.ROOT, "audio: capture %d fps, trimmed %d, maximum pause %d ms, recording %.0f ms%s", rate, cut, pause, age, output))
             frames = 0
             cut = 0
-            peak = 0
             low = Int.MAX_VALUE
             high = 0
             last = now

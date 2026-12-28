@@ -66,7 +66,7 @@ class KvmService : Service() {
         try {
             startForeground(ID, n, link or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } catch (e: SecurityException) {
-            Log.w("background audio: Android denied the microphone service type", e)
+            Log.failure(Failure.AudioService, cause = e)
             startForeground(ID, n, link)
         }
     }

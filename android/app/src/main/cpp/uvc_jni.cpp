@@ -128,7 +128,7 @@ void decodeLoop(Capture *c) {
         int64_t t0 = nowUs();
         int64_t decodeUs = 0;
         if (tj3DecompressHeader(c->tj, jpeg.data(), jpeg.size()) != 0) {
-            LOGW("invalid frame: %s", tj3GetErrorStr(c->tj));
+            LOGW("invalid frame header (JPEG error %d)", tj3GetErrorCode(c->tj));
             continue;
         }
         int w = tj3Get(c->tj, TJPARAM_JPEGWIDTH);
@@ -154,7 +154,7 @@ void decodeLoop(Capture *c) {
                             drawn = true;
                             c->luma = sampleLuma(bits, buf.stride * 4, w, h);
                         } else {
-                            LOGW("decode failed: %s", tj3GetErrorStr(c->tj));
+                            LOGW("decode failed (JPEG error %d)", tj3GetErrorCode(c->tj));
                         }
                     }
                     ANativeWindow_unlockAndPost(c->window);
@@ -193,9 +193,10 @@ extern "C" {
 
 JNIEXPORT jlong JNICALL Java_io_github_bluekvm_video_Uvc_open(JNIEnv *env, jclass, jint fd, jobjectArray err) {
     auto *c = new Capture();
-    auto fail = [&](const std::string &what) -> jlong {
-        LOGW("capture card: %s", what.c_str());
+    auto fail = [&](const char *stage, int code, const char *description) -> jlong {
+        LOGW("capture card: %s failed (code %d)", stage, code);
         if (err && env->GetArrayLength(err) > 0) {
+            const std::string what = std::string(stage) + ": " + description;
             jstring s = env->NewStringUTF(what.c_str());
             env->SetObjectArrayElement(err, 0, s);
         }
@@ -211,15 +212,15 @@ JNIEXPORT jlong JNICALL Java_io_github_bluekvm_video_Uvc_open(JNIEnv *env, jclas
     };
     libusb_set_option(nullptr, LIBUSB_OPTION_NO_DEVICE_DISCOVERY);
     int r = libusb_init(&c->usb);
-    if (r != 0) return fail(std::string("libusb_init: ") + libusb_strerror(r));
+    if (r != 0) return fail("libusb_init", r, libusb_strerror(r));
     uvc_error_t e = uvc_init(&c->uvc, c->usb);
-    if (e != UVC_SUCCESS) return fail(std::string("uvc_init: ") + uvc_strerror(e));
+    if (e != UVC_SUCCESS) return fail("uvc_init", e, uvc_strerror(e));
     c->running = true;
     c->events = std::thread(eventLoop, c);
     e = uvc_wrap(fd, c->uvc, &c->devh);
     if (e != UVC_SUCCESS) {
         c->devh = nullptr;
-        return fail(std::string("uvc_wrap: ") + uvc_strerror(e));
+        return fail("uvc_wrap", e, uvc_strerror(e));
     }
     c->tj = tj3Init(TJINIT_DECOMPRESS);
     return reinterpret_cast<jlong>(c);

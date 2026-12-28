@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Surface
 import androidx.core.content.ContextCompat
+import io.github.bluekvm.Failure
 import io.github.bluekvm.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -141,8 +142,15 @@ class Capture(private val context: Context) {
     private fun open(dev: UsbDevice) {
         val n = name(dev)
         _state.value = VideoState.Opening(n)
-        val conn = usb.openDevice(dev)
+        val conn = try {
+            usb.openDevice(dev)
+        } catch (e: RuntimeException) {
+            Log.failure(Failure.UsbOpen, cause = e)
+            _state.value = VideoState.Failed(n, "Android could not open the USB device")
+            return
+        }
         if (conn == null) {
+            Log.failure(Failure.UsbOpen)
             _state.value = VideoState.Failed(n, "Android could not open the USB device")
             return
         }
@@ -155,6 +163,7 @@ class Capture(private val context: Context) {
         val h = Uvc.open(conn.fileDescriptor, err)
         if (h == 0L) {
             conn.close()
+            Log.failure(Failure.VideoOpen)
             _state.value = VideoState.Failed(n, err[0] ?: "could not open capture card")
             return
         }
@@ -163,7 +172,8 @@ class Capture(private val context: Context) {
         // Reset counters for a newly opened card.
         lastStats = null
         diagnostics?.reset()
-        Log.i("capture card: $n — ${Uvc.formats(h)}")
+        // The JNI formatter lists only mode labels, dimensions and frame rates.
+        Log.i("capture modes: ${Uvc.formats(h)}")
         Uvc.setSurface(h, surface)
         startStream()
     }
@@ -175,11 +185,12 @@ class Capture(private val context: Context) {
         val tries = listOf(Triple(size.first, size.second, fps), Triple(size.first, size.second, 30), Triple(1280, 720, 60), Triple(1280, 720, 30))
         val err = arrayOfNulls<String>(1)
         for ((w, hgt, f) in tries.distinct()) {
-            if (Uvc.start(h, w, hgt, f, err) == 0) {
+            val status = Uvc.start(h, w, hgt, f, err)
+            if (status == 0) {
                 _state.value = VideoState.NoSignal(n)
                 return
             }
-            Log.w("video $w×$hgt @ $f: ${err[0]}")
+            Log.failure(Failure.VideoStart, code = status)
         }
         _state.value = VideoState.Failed(n, err[0] ?: "no MJPEG mode available")
     }

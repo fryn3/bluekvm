@@ -103,6 +103,19 @@ The Redmi Note 11 Pro has also been tested with Classic Bluetooth.
 
 Video and input work independently. Try 720p if 1080p feels slow.
 
+### Copy a diagnostic report
+
+In **Settings → About bluekvm**, tap **Copy report**. The clipboard receives
+the app version, build type and Android API level, Bluetooth transport and
+connection state, control mode, floating keyboard setting, video settings
+and performance, and audio status. The report counts failures by category
+since app startup. When available, it includes the status code or exception
+type for the latest failure in each category.
+
+Device names and addresses, USB identifiers and paths, typed text, HID
+payloads, free-form error text and logcat history stay out of the report. Review
+the report before sharing it.
+
 ## Development
 
 Run these commands inside `android/`. On Windows use `.\gradlew.bat`.
@@ -132,7 +145,7 @@ need in a temporary debug build, on a dedicated test device.
 | Gradle option | What it enables |
 | --- | --- |
 | `-PsaveFrames=true` | [Diagnostics](app/src/main/java/io/github/bluekvm/video/Diagnostics.kt) can overwrite the app's `files/mac.jpg` with a captured Mac frame every two seconds. |
-| `-PtestInput=true` | The launcher accepts [test scripts](app/src/main/java/io/github/bluekvm/ui/TestGestures.kt) via intent extras. They can send real input, change settings and write test events to logs. Other apps can also send intents. |
+| `-PtestInput=true` | The launcher accepts [test scripts](app/src/main/java/io/github/bluekvm/ui/TestGestures.kt) via intent extras. They can send real input and change settings. The explicit `dry:1` and `log:1` steps write keyboard and pointer data to logcat. Other apps can also send intents. |
 
 Keep these builds off shared devices. Rebuild without the options when
 finished. Remove any saved test frame separately. Release builds disable

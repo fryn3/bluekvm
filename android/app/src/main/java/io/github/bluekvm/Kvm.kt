@@ -126,7 +126,7 @@ class Kvm(private val context: Context) {
             val on = settings.options.value.stayAwake && _linkState.value is LinkState.Connected &&
                 capture.state.value !is io.github.bluekvm.video.VideoState.NoCard
             holdWakeLock(on)
-            if (on && input.keepAwake()) Log.d("keep awake: Shift on Mac")
+            if (on) input.keepAwake()
             delay(5000)
         }
     }
@@ -213,9 +213,12 @@ class Kvm(private val context: Context) {
     @SuppressLint("MissingPermission")
     fun forgetMacHere() {
         val o = settings.options.value
-        val device = (o.leMac ?: o.classicMac)?.let { adapter?.getRemoteDevice(it) } ?: return
-        val result = runCatching { device.javaClass.getMethod("removeBond").invoke(device) }
-        Log.i("test: forget Mac: $result")
+        val address = o.leMac ?: o.classicMac ?: return
+        runCatching {
+            val device = adapter?.getRemoteDevice(address) ?: return
+            device.javaClass.getMethod("removeBond").invoke(device) == true
+        }.onSuccess { Log.i("test: forget Mac accepted: $it") }
+            .onFailure { Log.w("test: forget Mac failed (${it.diagnosticType()})") }
     }
 
     fun setTransport(t: Transport?) {

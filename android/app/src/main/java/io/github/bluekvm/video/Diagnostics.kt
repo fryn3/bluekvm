@@ -43,8 +43,11 @@ class Diagnostics private constructor(private val dir: File) {
 
     private fun save(jpeg: ByteArray) {
         val tmp = File(dir, "mac.tmp")
-        val saved = runCatching { tmp.writeBytes(jpeg) }.isSuccess && tmp.renameTo(File(dir, "mac.jpg"))
-        if (!saved) Log.w("could not save Mac frame to $dir")
+        val saved = runCatching {
+            tmp.writeBytes(jpeg)
+            tmp.renameTo(File(dir, "mac.jpg"))
+        }.getOrDefault(false)
+        if (!saved) Log.w("could not save test frame")
     }
 
     companion object {

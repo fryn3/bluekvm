@@ -31,6 +31,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
 import android.os.SystemClock
+import io.github.bluekvm.Failure
 import io.github.bluekvm.Log
 import io.github.bluekvm.hid.KEYBOARD_ID
 import io.github.bluekvm.hid.KeyboardState
@@ -119,6 +120,7 @@ class LeLink(
         val manager = context.getSystemService(BluetoothManager::class.java)
         val s = manager.openGattServer(context, callback)
         if (s == null) {
+            Log.failure(Failure.BleServer)
             sender.set(LinkState.Error("Android could not open a GATT server"))
             return
         }
@@ -190,7 +192,10 @@ class LeLink(
             }
             return
         }
-        if (server?.addService(next) != true) sender.set(LinkState.Error("Android could not add service ${next.uuid}"))
+        if (server?.addService(next) != true) {
+            Log.failure(Failure.BleService)
+            sender.set(LinkState.Error("Android could not add service ${next.uuid}"))
+        }
     }
 
     private fun report(id: Int, kind: Int, props: Int): BluetoothGattCharacteristic {
@@ -216,7 +221,13 @@ class LeLink(
         REPORT to (KEYBOARD_ID shl 4 or OUTPUT) -> "keyboard LEDs"
         REPORT to (KEYBOARD_ID shl 4 or FEATURE) -> "keyboard type"
         REPORT_MAP to 0 -> "HID descriptor"
-        else -> k.first.toString().substring(4, 8)
+        HID_INFORMATION to 0 -> "HID information"
+        HID_CONTROL_POINT to 0 -> "HID control point"
+        PROTOCOL_MODE to 0 -> "protocol mode"
+        MANUFACTURER to 0 -> "manufacturer"
+        PNP_ID to 0 -> "PnP ID"
+        BATTERY_LEVEL to 0 -> "battery level"
+        else -> "unknown characteristic"
     }
 
     private val callback = object : BluetoothGattServerCallback() {
@@ -226,6 +237,7 @@ class LeLink(
                 return
             }
             if (status != BluetoothGatt.GATT_SUCCESS) {
+                Log.failure(Failure.BleService, code = status)
                 sender.set(LinkState.Error("Android could not add service ${service.uuid}: $status"))
                 return
             }
@@ -234,7 +246,7 @@ class LeLink(
 
         override fun onConnectionStateChange(device: BluetoothDevice, status: Int, newState: Int) {
             val connected = newState == BluetoothProfile.STATE_CONNECTED
-            Log.i("BLE: ${device.address} ${if (connected) "connected" else "disconnected"} (status $status, bond ${device.bondState})")
+            Log.i("BLE: ${if (connected) "connected" else "disconnected"} (status $status)")
             if (connected) {
                 // The Mac can also expose a GATT connection over Classic without subscribing to HID input.
                 if (device.address == macAddress && device.bondState == BluetoothDevice.BOND_BONDED && !pairing()) {
@@ -262,7 +274,7 @@ class LeLink(
             var value = values[k] ?: ByteArray(0)
             val trusted = !(c.uuid == REPORT && k.second and 0xF == INPUT) || device.address == macAddress || pairing()
             if (!trusted) value = ByteArray(value.size) // Return a released keyboard to other devices.
-            if (offset == 0) Log.i("BLE: ${device.address} reads ${name(k)}")
+            if (offset == 0) Log.i("BLE: read ${name(k)}")
             respond(device, requestId, offset, value)
         }
 
@@ -271,7 +283,7 @@ class LeLink(
             preparedWrite: Boolean, responseNeeded: Boolean, offset: Int, value: ByteArray?,
         ) {
             val k = key(c)
-            Log.i("BLE: ${device.address} writes ${name(k)}: ${value?.joinToString("") { "%02x".format(it) }}")
+            Log.i("BLE: write ${name(k)}")
             if (value != null && !(c.uuid == REPORT && k.second and 0xF == FEATURE)) values[k] = value
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
         }
@@ -285,7 +297,7 @@ class LeLink(
                 }
                 else -> d.value ?: ByteArray(0)
             }
-            if (offset == 0) Log.i("BLE: ${device.address} reads descriptor ${d.uuid.toString().substring(4, 8)} of ${name(key(d.characteristic))}: ${value.joinToString("") { "%02x".format(it) }}")
+            if (offset == 0) Log.i("BLE: read descriptor of ${name(key(d.characteristic))}")
             respond(device, requestId, offset, value)
         }
 
@@ -298,24 +310,24 @@ class LeLink(
                 val set = subscribed.getOrPut(device.address) { mutableSetOf() }
                 val c = d.characteristic
                 if (on) set.add(c.hashCode()) else set.remove(c.hashCode())
-                Log.i("BLE: ${device.address} ${if (on) "subscribed to" else "unsubscribed from"} ${name(key(c))}")
+                Log.i("BLE: ${if (on) "subscribed to" else "unsubscribed from"} ${name(key(c))}")
                 if (on && c.uuid == REPORT) main.post { subscribedToReports(device) }
             }
             if (responseNeeded) server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, value)
         }
 
         override fun onNotificationSent(device: BluetoothDevice, status: Int) {
-            if (status != BluetoothGatt.GATT_SUCCESS) Log.w("BLE: report rejected, status $status")
+            if (status != BluetoothGatt.GATT_SUCCESS) Log.failure(Failure.BleNotification, code = status)
             sent.release()
         }
 
         override fun onMtuChanged(device: BluetoothDevice, mtu: Int) {
-            Log.i("BLE: ${device.address} MTU $mtu")
+            Log.i("BLE: MTU $mtu")
         }
 
         override fun onPhyRead(device: BluetoothDevice, txPhy: Int, rxPhy: Int, status: Int) {
             val le = status == BluetoothGatt.GATT_SUCCESS
-            Log.i("BLE: ${device.address} ${if (le) "LE link, PHY $txPhy" else "non-LE link (status $status)"}")
+            Log.i("BLE: ${if (le) "LE link, PHY $txPhy" else "non-LE link (status $status)"}")
             if (!le) return
             // Remember subscriptions for bonded hosts as required by HOGP.
             subscribed[device.address] = inputs.values.map { it.hashCode() }.toMutableSet()
@@ -393,7 +405,7 @@ class LeLink(
 
         override fun onStartFailure(errorCode: Int) {
             advertising = false
-            Log.w("BLE: advertising failed: $errorCode")
+            Log.failure(Failure.BleAdvertising, code = errorCode)
             if (errorCode != ADVERTISE_FAILED_ALREADY_STARTED) sender.set(LinkState.Error("Bluetooth LE advertising failed (code $errorCode)"))
         }
     }
